@@ -14,6 +14,9 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('/health', HealthController::class);
         },
     )
+    // Necessário mesmo sem configuração: registra os grupos de middleware padrão (como o "api"
+    // das rotas de /api/v1) e os globais, como o TrimStrings que remove espaços das entradas.
+    ->withMiddleware()
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (Throwable $exception) => ProblemDetails::fromThrowable($exception));
     })->create();
