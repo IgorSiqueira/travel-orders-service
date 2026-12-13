@@ -13,9 +13,14 @@ class DestinationCatalogSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected string $seeder = DestinationCatalogSeeder::class;
+    protected function setUp(): void
+    {
+        parent::setUp();
 
-    protected bool $seed = true;
+        // Seed a cada teste: o $seed do RefreshDatabase só roda na primeira migração do
+        // processo, e a busca dependeria da ordem em que as classes de teste rodam.
+        $this->seed(DestinationCatalogSeeder::class);
+    }
 
     public function test_search_without_accents_finds_destination_with_accents(): void
     {
