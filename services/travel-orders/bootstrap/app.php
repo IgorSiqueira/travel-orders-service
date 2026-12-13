@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\HealthController;
-use App\Http\Middleware\AuthenticateWithKeycloak;
 use App\Http\ProblemDetails;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,8 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Toda rota de /api/v1 exige um token de acesso do Keycloak; o /health fica fora do grupo.
-        $middleware->api(append: [AuthenticateWithKeycloak::class]);
+        // Toda rota de /api/v1 exige um token de acesso do Keycloak (guard "api"); o /health fica fora do grupo.
+        $middleware->api(append: ['auth:api']);
+
+        // Não há página de login para onde mandar quem não está autenticado: a resposta é sempre 401.
+        $middleware->redirectGuestsTo(null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (Throwable $exception) => ProblemDetails::fromThrowable($exception));

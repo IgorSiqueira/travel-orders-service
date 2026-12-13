@@ -2,11 +2,15 @@
 
 namespace App\Providers;
 
+use App\Auth\KeycloakGuard;
+use App\Auth\KeycloakUser;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory as HttpClient;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\ServiceProvider;
 use TravelOrders\Domain\Person;
@@ -35,11 +39,11 @@ class AppServiceProvider extends ServiceProvider
             clock: fn () => Date::now(),
         ));
 
-        // A pessoa autenticada pelo middleware AuthenticateWithKeycloak na requisição atual.
+        // A pessoa autenticada pelo guard "api" na requisição atual, para injeção nos controllers.
         $this->app->bind(Person::class, function (Application $app): Person {
-            $person = $app->make(Request::class)->attributes->get(Person::class);
+            $user = $app->make(AuthFactory::class)->guard('api')->user();
 
-            return $person instanceof Person ? $person : throw new AuthenticationException;
+            return $user instanceof KeycloakUser ? $user->person : throw new AuthenticationException;
         });
     }
 
@@ -48,7 +52,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Auth::extend('keycloak', function (Application $app): KeycloakGuard {
+            $guard = new KeycloakGuard($app->make(KeycloakTokenVerifier::class), $app->make(Request::class));
+
+            $app->refresh('request', $guard, 'setRequest');
+
+            return $guard;
+        });
     }
 
     private function stringConfig(string $key): string

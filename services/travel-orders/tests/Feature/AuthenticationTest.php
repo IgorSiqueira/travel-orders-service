@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Auth\KeycloakUser;
 use Firebase\JWT\JWT;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,6 +33,10 @@ class AuthenticationTest extends TestCase
             'email' => $person->email,
             'is_administrator' => $person->isAdministrator,
         ]);
+        Route::middleware('api')->get('/api/v1/usuario-do-guard', fn (Request $request) => [
+            'class' => $request->user() instanceof KeycloakUser ? KeycloakUser::class : null,
+            'auth_id' => Auth::id(),
+        ]);
     }
 
     public function test_request_without_token_is_unauthorized(): void
@@ -37,6 +44,31 @@ class AuthenticationTest extends TestCase
         $response = $this->getJson(self::PROTECTED_ROUTE);
 
         $this->assertUnauthorized($response);
+    }
+
+    public function test_request_without_token_and_without_json_accept_header_is_unauthorized(): void
+    {
+        $response = $this->get(self::PROTECTED_ROUTE);
+
+        $this->assertUnauthorized($response);
+    }
+
+    public function test_authenticated_person_is_the_laravel_authenticated_user(): void
+    {
+        $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/usuario-do-guard');
+
+        $response->assertOk()->assertExactJson([
+            'class' => KeycloakUser::class,
+            'auth_id' => 'a1b2c3d4-0000-4000-8000-000000000001',
+        ]);
+    }
+
+    public function test_each_request_is_authenticated_by_its_own_token(): void
+    {
+        $this->withToken($this->keycloak->requesterToken())->getJson(self::PROTECTED_ROUTE)->assertJsonPath('is_administrator', false);
+        $this->withToken($this->keycloak->administratorToken())->getJson(self::PROTECTED_ROUTE)->assertJsonPath('is_administrator', true);
+
+        $this->assertUnauthorized($this->withoutToken()->getJson(self::PROTECTED_ROUTE));
     }
 
     public function test_valid_requester_token_exposes_the_authenticated_person(): void
