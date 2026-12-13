@@ -2,15 +2,15 @@
 
 ### Issue tracker
 
-Issues e specs ficam no GitHub Issues deste repositório, acessados via `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues e specs ficam no GitHub Issues deste repositório, acessados pelo CLI `gh`. Veja `docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Labels de triagem
 
-Usa os cinco labels padrão: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Usa os cinco labels padrão: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. Veja `docs/agents/triage-labels.md`.
 
-### Domain docs
+### Documentação de domínio
 
-Single-context: um `CONTEXT.md` e `docs/adr/` na raiz do repo. See `docs/agents/domain.md`.
+Multicontexto: o `CONTEXT-MAP.md` na raiz aponta para `services/<serviço>/CONTEXT.md`; ADRs do sistema em `docs/adr/` e de cada serviço em `services/<serviço>/docs/adr/`. Veja `docs/agents/domain.md`.
 
 ## Commits
 
