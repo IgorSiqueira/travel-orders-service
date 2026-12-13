@@ -1,0 +1,39 @@
+# Regras de dependência entre as camadas (ver o ADR de DDD do serviço).
+deptrac:
+  paths:
+    - ./app
+    - ./src
+  layers:
+    - name: Domain
+      collectors:
+        - type: directory
+          value: src/TravelOrders/Domain/.*
+    - name: Application
+      collectors:
+        - type: directory
+          value: src/TravelOrders/Application/.*
+    - name: Infrastructure
+      collectors:
+        - type: directory
+          value: src/TravelOrders/Infrastructure/.*
+    - name: LaravelApp
+      collectors:
+        - type: directory
+          value: app/.*
+    - name: Framework
+      collectors:
+        - type: classNameRegex
+          value: '#^(Illuminate|Laravel|Symfony|Carbon)\\#'
+  ruleset:
+    Domain: ~
+    Application:
+      - Domain
+    Infrastructure:
+      - Domain
+      - Application
+      - Framework
+    LaravelApp:
+      - Domain
+      - Application
+      - Infrastructure
+      - Framework

@@ -6,3 +6,4 @@ As regras de Pedido de Viagem vivem em `src/TravelOrders/`, em três camadas: `D
 
 - Leituras (listagem e consulta por ID) não passam pelo agregado: usam uma consulta de leitura dedicada que devolve o formato da API (CQRS-lite). Só os comandos passam pelo agregado e pelo repositório.
 - Existe mapeamento explícito entre o model Eloquent e o agregado; não "simplifique" usando o model Eloquent como entidade de domínio.
+- Preocupações que não são regra de Pedido de Viagem, como o health check e o formato dos erros HTTP, ficam em `app/` e podem usar o Laravel diretamente, sem passar por caso de uso.
