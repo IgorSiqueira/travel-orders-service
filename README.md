@@ -2,14 +2,14 @@
 
 Microsserviços para gerenciar pedidos de viagem corporativa: o Solicitante pede, o Administrador aprova ou cancela e o Solicitante é notificado.
 
-- **Pedidos de Viagem** (`services/travel-orders`): API REST em Laravel 13 (PHP 8.4) com MySQL 8.4.
+- **Pedidos de Viagem** (`services/travel-orders`): API REST em Laravel 13 (PHP 8.4) com MySQL 8.4, protegida por tokens do Keycloak 26.
 - **Notificações** (`services/notifications`): serviço em Go que consome os eventos de Decisão (em construção).
 
 O vocabulário do domínio está no [mapa de contextos](CONTEXT-MAP.md) e as decisões de arquitetura em [`docs/adr/`](docs/adr/) e em [`services/travel-orders/docs/adr/`](services/travel-orders/docs/adr/).
 
 ## Requisitos
 
-Só o Docker (com Docker Compose). PHP, Composer e MySQL rodam dentro dos containers.
+Só o Docker (com Docker Compose). PHP, Composer, MySQL e Keycloak rodam dentro dos containers.
 
 ## Como rodar
 
@@ -19,6 +19,8 @@ docker compose up -d
 
 Na primeira subida o container da API instala as dependências do Composer, cria o `.env` a partir do `.env.example`, gera a `APP_KEY` e roda as migrations. Acompanhe com `docker compose logs -f travel-orders-app` até aparecer `ready to handle connections`.
 
+O Keycloak leva algumas dezenas de segundos para ficar pronto (`docker compose ps` mostra `healthy`). A API não espera por ele: enquanto não consegue buscar as chaves públicas do realm, as rotas de `/api/v1` respondem 503, e voltam a funcionar sozinhas quando o Keycloak sobe.
+
 Com tudo no ar:
 
 | O quê | Endereço |
@@ -26,8 +28,9 @@ Com tudo no ar:
 | API de Pedidos de Viagem | http://localhost:8088/api/v1 |
 | Health check | http://localhost:8088/health |
 | MySQL (usuário `travel_orders`, senha `travel_orders`) | `localhost:3307` |
+| Keycloak (console de administração: `admin` / `admin`) | http://localhost:8180 |
 
-As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT` e `MYSQL_PORT`.
+As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT` e `KEYCLOAK_PORT`.
 
 ## Atalhos
 
@@ -42,10 +45,49 @@ As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT` e `MYSQL_PORT
 | `make stan` | Roda o PHPStan (nível 8, com Larastan) |
 | `make deptrac` | Verifica as regras de dependência entre as camadas do DDD |
 | `make qa` | Roda tudo o que o CI roda |
+| `make token-admin` | Imprime um token de acesso do Administrador de teste |
+| `make token-solicitante` | Imprime um token de acesso de Solicitante (`SOLICITANTE=solicitante2` para o outro) |
+
+## Autenticação
+
+A identidade é do Keycloak ([ADR 0001](docs/adr/0001-identidade-delegada-ao-keycloak.md)): a API não tem usuários nem login. Toda rota de `/api/v1` exige o cabeçalho `Authorization: Bearer <token>` com um token de acesso do realm `travel-orders`; sem ele, ou com um token expirado, adulterado ou emitido para outro lugar, a resposta é 401. O `/health` continua público.
+
+Na subida, o Keycloak importa o realm de [`docker/keycloak/travel-orders-realm.json`](docker/keycloak/travel-orders-realm.json), com o client `travel-orders-api` e três pessoas de teste:
+
+| Usuário | Senha | Quem é |
+|---|---|---|
+| `administrador` | `administrador` | Ana Lima, Administradora (papel de realm `travel-admin`) |
+| `solicitante1` | `solicitante1` | Bruno Costa, Solicitante |
+| `solicitante2` | `solicitante2` | Carla Dias, Solicitante |
+
+As senhas podem ser trocadas pelas variáveis `TRAVEL_ADMIN_PASSWORD`, `TRAVEL_REQUESTER1_PASSWORD` e `TRAVEL_REQUESTER2_PASSWORD` (no ambiente ou num `.env` na raiz, que o `docker compose` e o `make` leem), aplicadas só na primeira importação do realm (para reimportar, apague o volume com `docker compose down -v`).
+
+### Obter e usar um token
+
+```bash
+TOKEN=$(make -s token-admin)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8088/api/v1/<rota>
+```
+
+Use `make -s token-solicitante` para um Solicitante. O token vale 1 hora; depois disso a API responde 401 e basta pedir outro.
+
+Para pedir o token sem o `make`, com qualquer cliente HTTP:
+
+```bash
+curl -s http://localhost:8180/realms/travel-orders/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=travel-orders-api \
+  -d username=solicitante1 -d password=solicitante1
+```
+
+O token vem no campo `access_token` da resposta.
+
+### URL pública e URL interna do Keycloak
+
+A API confere se o `iss` do token é exatamente a URL pública do Keycloak (`KEYCLOAK_PUBLIC_URL`, por padrão `http://localhost:8180`, e em produção `https://travel-auth.wizardtech.com.br`), mas busca as chaves públicas pela rede interna do compose (`KEYCLOAK_INTERNAL_URL`, `http://keycloak:8080`). O Keycloak tem o hostname fixado na URL pública, então o `iss` é o mesmo seja o token pedido pelo `localhost` ou de dentro da rede. Se trocar a porta ou o endereço do Keycloak, defina `KEYCLOAK_PUBLIC_URL` para os dois serviços lerem o mesmo valor. Um token recusado aparece no log da API com o motivo (por exemplo, o `iss` recebido e o esperado).
 
 ## Testes
 
-Os testes rodam dentro do container, contra o banco `travel_orders_test` do MySQL do compose:
+Os testes rodam dentro do container, contra o banco `travel_orders_test` do MySQL do compose. Não precisam do Keycloak no ar: assinam os próprios tokens com um par de chaves gerado no teste e respondem ao JWKS com um falso.
 
 ```bash
 make test

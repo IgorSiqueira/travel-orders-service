@@ -1,0 +1,116 @@
+<?php
+
+namespace TravelOrders\Infrastructure\Keycloak;
+
+use DateTimeInterface;
+use Firebase\JWT\JWT;
+use stdClass;
+use Throwable;
+use TravelOrders\Domain\Person;
+
+/**
+ * Valida o token de acesso emitido pelo Keycloak e diz quem é a pessoa autenticada.
+ *
+ * Aceita só tokens de acesso (`typ` Bearer) assinados em RS256 por uma chave do realm,
+ * dentro da validade, emitidos pela URL pública do Keycloak (`iss`) e destinados a este
+ * serviço (`aud`).
+ */
+final class KeycloakTokenVerifier
+{
+    /**
+     * Tolerância para diferenças de relógio entre o Keycloak e a API.
+     */
+    private const LEEWAY_SECONDS = 5;
+
+    /**
+     * @param  \Closure(): DateTimeInterface  $clock
+     */
+    public function __construct(
+        private readonly RealmKeys $realmKeys,
+        private readonly string $issuer,
+        private readonly string $audience,
+        private readonly string $administratorRole,
+        private readonly \Closure $clock,
+    ) {}
+
+    /**
+     * @throws InvalidToken
+     * @throws KeycloakUnavailable
+     */
+    public function verify(string $token): Person
+    {
+        $keys = $this->realmKeys->signingKeys($this->keyId($token));
+
+        JWT::$leeway = self::LEEWAY_SECONDS;
+        JWT::$timestamp = ($this->clock)()->getTimestamp();
+
+        try {
+            $claims = JWT::decode($token, $keys);
+        } catch (Throwable $exception) {
+            throw new InvalidToken('Token recusado: '.$exception->getMessage(), previous: $exception);
+        } finally {
+            JWT::$timestamp = null;
+        }
+
+        $this->assertIsAccessTokenForThisService($claims);
+
+        return $this->person($claims);
+    }
+
+    private function keyId(string $token): ?string
+    {
+        try {
+            $header = JWT::jsonDecode(JWT::urlsafeB64Decode(explode('.', $token)[0]));
+        } catch (Throwable $exception) {
+            throw new InvalidToken('Cabeçalho do token ilegível', previous: $exception);
+        }
+
+        $kid = $header instanceof stdClass ? ($header->kid ?? null) : null;
+
+        return is_string($kid) ? $kid : null;
+    }
+
+    private function assertIsAccessTokenForThisService(stdClass $claims): void
+    {
+        if (! isset($claims->exp)) {
+            throw new InvalidToken('Token sem expiração (exp)');
+        }
+
+        $issuer = $claims->iss ?? null;
+        if ($issuer !== $this->issuer) {
+            throw new InvalidToken('Emissor (iss) inesperado: '.(is_string($issuer) ? $issuer : 'ausente').'; esperado: '.$this->issuer);
+        }
+
+        $audiences = $claims->aud ?? [];
+        if (! in_array($this->audience, is_array($audiences) ? $audiences : [$audiences], true)) {
+            throw new InvalidToken("Audiência (aud) não inclui {$this->audience}");
+        }
+
+        if (($claims->typ ?? null) !== 'Bearer') {
+            throw new InvalidToken('Não é um token de acesso (typ diferente de Bearer)');
+        }
+    }
+
+    private function person(stdClass $claims): Person
+    {
+        $roles = $claims->realm_access->roles ?? [];
+
+        return new Person(
+            id: $this->requiredString($claims, 'sub'),
+            name: $this->requiredString($claims, 'name'),
+            email: $this->requiredString($claims, 'email'),
+            isAdministrator: is_array($roles) && in_array($this->administratorRole, $roles, true),
+        );
+    }
+
+    private function requiredString(stdClass $claims, string $claim): string
+    {
+        $value = $claims->{$claim} ?? null;
+
+        if (! is_string($value) || trim($value) === '') {
+            throw new InvalidToken("Token sem a claim {$claim}");
+        }
+
+        return $value;
+    }
+}

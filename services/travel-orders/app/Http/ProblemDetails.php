@@ -35,7 +35,7 @@ final class ProblemDetails
     {
         return match (true) {
             $exception instanceof ValidationException => self::response(422, extensions: ['errors' => $exception->errors()]),
-            $exception instanceof AuthenticationException => self::response(401),
+            $exception instanceof AuthenticationException => self::response(401, headers: ['WWW-Authenticate' => 'Bearer']),
             $exception instanceof HttpExceptionInterface => self::response($exception->getStatusCode(), headers: $exception->getHeaders()),
             default => self::response(500),
         };
