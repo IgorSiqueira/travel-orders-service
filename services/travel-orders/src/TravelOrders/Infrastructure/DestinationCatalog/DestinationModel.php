@@ -17,9 +17,12 @@ use TravelOrders\Application\DestinationCatalog\DestinationView;
  * @property string $name
  * @property string $state UF
  */
-#[Table(name: 'destinations', keyType: 'int', incrementing: false, timestamps: false)]
+#[Table(name: 'destinations', incrementing: false, timestamps: false)]
 final class DestinationModel extends Model
 {
+    /**
+     * Chave não incremental não ganha cast automático para inteiro.
+     */
     protected function casts(): array
     {
         return [

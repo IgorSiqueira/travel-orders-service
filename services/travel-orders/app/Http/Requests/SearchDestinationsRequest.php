@@ -20,10 +20,20 @@ class SearchDestinationsRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'q' => 'texto da busca',
+        ];
+    }
+
+    /**
      * Texto buscado (os espaços das pontas já saem pelo middleware global TrimStrings).
      */
     public function searchText(): string
     {
-        return $this->string('q')->toString();
+        return $this->safe()->string('q')->toString();
     }
 }
