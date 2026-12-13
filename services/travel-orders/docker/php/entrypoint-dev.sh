@@ -17,5 +17,7 @@ if ! grep -q '^APP_KEY=base64:' .env; then
 fi
 
 php artisan migrate --force --no-interaction
+# Carrega o Catálogo de Destinos; o seed é idempotente e pode rodar a cada subida.
+php artisan db:seed --class=DestinationCatalogSeeder --force --no-interaction
 
 exec "$@"

@@ -43,5 +43,7 @@ return [
 
     'custom' => [],
 
-    'attributes' => [],
+    'attributes' => [
+        'q' => 'texto da busca',
+    ],
 ];
