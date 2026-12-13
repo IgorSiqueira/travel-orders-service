@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
+use TravelOrders\Infrastructure\DestinationCatalog\DestinationModel;
 
 class DestinationCatalogSeedTest extends TestCase
 {
@@ -20,11 +20,11 @@ class DestinationCatalogSeedTest extends TestCase
     {
         $this->seed();
 
-        $this->assertSame(self::IBGE_MUNICIPALITIES, DB::table('destinations')->count());
-        $this->assertSame(27, DB::table('destinations')->distinct()->count('state'));
-        $this->assertDatabaseHas('destinations', ['id' => 5300108, 'name' => 'Brasília', 'state' => 'DF']);
-        $this->assertDatabaseHas('destinations', ['id' => 5101837, 'name' => 'Boa Esperança do Norte', 'state' => 'MT']);
-        $this->assertDatabaseHas('destinations', ['id' => 2510402, 'name' => "Olho d'Água", 'state' => 'PB']);
+        $this->assertDatabaseCount(DestinationModel::class, self::IBGE_MUNICIPALITIES);
+        $this->assertSame(27, DestinationModel::query()->distinct()->count('state'));
+        $this->assertDatabaseHas(DestinationModel::class, ['id' => 5300108, 'name' => 'Brasília', 'state' => 'DF']);
+        $this->assertDatabaseHas(DestinationModel::class, ['id' => 5101837, 'name' => 'Boa Esperança do Norte', 'state' => 'MT']);
+        $this->assertDatabaseHas(DestinationModel::class, ['id' => 2510402, 'name' => "Olho d'Água", 'state' => 'PB']);
     }
 
     public function test_running_the_seed_again_does_not_duplicate_destinations(): void
@@ -32,6 +32,6 @@ class DestinationCatalogSeedTest extends TestCase
         $this->seed();
         $this->seed();
 
-        $this->assertSame(self::IBGE_MUNICIPALITIES, DB::table('destinations')->count());
+        $this->assertDatabaseCount(DestinationModel::class, self::IBGE_MUNICIPALITIES);
     }
 }

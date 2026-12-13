@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use SplFileObject;
+use TravelOrders\Infrastructure\DestinationCatalog\DestinationModel;
 
 /**
  * Carrega o Catálogo de Destinos a partir do arquivo estático com os municípios do IBGE.
@@ -28,7 +28,7 @@ class DestinationCatalogSeeder extends Seeder
     public function run(): void
     {
         foreach (array_chunk($this->destinations(), self::CHUNK_SIZE) as $chunk) {
-            DB::table('destinations')->upsert($chunk, ['id'], ['name', 'state']);
+            DestinationModel::query()->upsert($chunk, ['id'], ['name', 'state']);
         }
     }
 

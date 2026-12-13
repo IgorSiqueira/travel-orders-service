@@ -28,6 +28,7 @@ class DestinationCatalogSearchTest extends TestCase
                 'state' => 'SP',
                 'label' => 'São Paulo - SP',
             ]);
+        $this->assertStringContainsString('"label":"São Paulo - SP"', (string) $response->getContent());
     }
 
     public function test_search_with_accents_and_uppercase_finds_destination(): void

@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use TravelOrders\Application\DestinationCatalog\DestinationCatalogQuery;
-use TravelOrders\Infrastructure\DestinationCatalog\DatabaseDestinationCatalogQuery;
+use TravelOrders\Infrastructure\DestinationCatalog\EloquentDestinationCatalogQuery;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -13,7 +13,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(DestinationCatalogQuery::class, DatabaseDestinationCatalogQuery::class);
+        $this->app->bind(DestinationCatalogQuery::class, EloquentDestinationCatalogQuery::class);
     }
 
     /**
