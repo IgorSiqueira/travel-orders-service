@@ -49,6 +49,8 @@ curl -s $API/travel-orders/$ID -H "Authorization: Bearer $(token solicitante2)"
 
 Depois da aprovação, a Notificação à Solicitante aparece no Dozzle, no container `notifications`, e o evento de Decisão passa pela exchange `travel-orders` no painel do RabbitMQ. O token vale 15 minutos. As demais rotas (listar, editar, cancelar, buscar destinos) estão descritas abaixo: troque `http://localhost:8088` por `https://travel-api.wizardtech.com.br` e `make -s token-…` pela função `token` acima.
 
+Para usar a API num cliente HTTP em vez do `curl`, importe a especificação OpenAPI no Insomnia (veja [Especificação OpenAPI e Insomnia](#especificação-openapi-e-insomnia)).
+
 Como as contas são compartilhadas, não troque as senhas: os outros visitantes deixariam de entrar. Se a demonstração quebrar, o roteiro para restaurá-la está em [`docs/deploy.md`](docs/deploy.md#restaurar-a-demonstração).
 
 ## Requisitos
@@ -93,6 +95,7 @@ As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT`
 | `make deptrac` | Verifica as regras de dependência entre as camadas do DDD |
 | `make go-test` | Roda os testes das Notificações (Go), num container descartável |
 | `make go-lint` | Roda o golangci-lint nas Notificações |
+| `make openapi-lint` | Valida a [especificação OpenAPI](docs/openapi.yaml) com o Redocly CLI, num container descartável |
 | `make qa` | Roda tudo o que o CI roda |
 | `make token-admin` | Imprime um token de acesso do Administrador de teste |
 | `make token-solicitante` | Imprime um token de acesso de Solicitante (`SOLICITANTE=solicitante2` para o outro) |
@@ -324,6 +327,33 @@ Tudo por variáveis de ambiente do container (no compose, entre parênteses, a v
 
 Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), com `title` e `detail` em português.
 
+## Especificação OpenAPI e Insomnia
+
+A API de Pedidos de Viagem está descrita em OpenAPI 3.0 em [`docs/openapi.yaml`](docs/openapi.yaml): todas as rotas de `/api/v1` e o `/health`, com os parâmetros, os corpos, as respostas, os erros e exemplos tirados de respostas reais da API. Ela traz dois servidores, produção (`https://travel-api.wizardtech.com.br`) e local (`http://localhost:8088`), e dois esquemas de segurança: OAuth2 com o grant `password` no Keycloak de produção, para o cliente pedir o token sozinho, e Bearer JWT, para um token obtido à parte.
+
+### Importar no Insomnia
+
+1. No Insomnia, clique em **Import** e escolha o arquivo `docs/openapi.yaml` do repositório. Com o repositório público, dá para importar também pela URL `https://raw.githubusercontent.com/IgorSiqueira/travel-orders-service/main/docs/openapi.yaml`.
+2. A coleção vem com uma pasta por assunto (Catálogo de Destinos, Pedidos de Viagem, Decisão, Saúde) e dois ambientes: `OpenAPI env travel-api.wizardtech.com.br` (produção) e `OpenAPI env localhost:8088` (local). Escolha o de produção.
+3. Edite o ambiente e preencha as variáveis do OAuth2:
+
+   | Variável | Valor |
+   |---|---|
+   | `oauth2ClientId` | `travel-orders-api` |
+   | `oauth2Username` | `administrador`, `solicitante1` ou `solicitante2` |
+   | `oauth2Password` | a mesma do usuário |
+   | `oauth2ClientSecret` | pode ficar como veio: o client é público e o Keycloak ignora o segredo |
+
+4. Envie qualquer requisição: o Insomnia pede o token ao Keycloak (aba **Auth**, OAuth 2.0, grant Resource Owner Password Credentials) e o manda como `Authorization: Bearer`. Os parâmetros opcionais da listagem vêm desligados, com valores de exemplo; ligue os que quiser. Nas rotas de um pedido, preencha o parâmetro de caminho `id`, na aba **Params**, com o `id` devolvido na criação.
+
+O token vale 15 minutos em produção. Se a API responder 401, peça outro na aba **Auth** da requisição (**Fetch Tokens**). O Insomnia guarda o token em cada requisição: para trocar de usuário, mude `oauth2Username` e `oauth2Password` e limpe o token na aba **Auth** (**Clear**) antes de pedir outro.
+
+No ambiente local, escolha `OpenAPI env localhost:8088`. O endereço do token gravado nas requisições é o do Keycloak de produção, cujo token a API local recusa. Para cada requisição, troque na aba **Auth** o **Access Token URL** por `http://localhost:8180/realms/travel-orders/protocol/openid-connect/token`, ou mude a autenticação para **Bearer Token** e preencha a variável `bearerToken` do ambiente com a saída de `make -s token-admin` (ou `make -s token-solicitante`); esse token vale 1 hora.
+
+### Validar a especificação
+
+`make openapi-lint` roda o lint do [Redocly CLI](https://redocly.com/docs/cli/) num container, com as regras recomendadas e as exceções do [`redocly.yaml`](redocly.yaml). O CI roda a mesma validação. Ao mudar uma rota, uma validação ou o formato de uma resposta, atualize o `docs/openapi.yaml` na mesma mudança.
+
 ## CI
 
-O GitHub Actions roda, em cada pull request e em cada push na `main`, três jobs: Pint, PHPStan, Deptrac e PHPUnit em Pedidos de Viagem; golangci-lint e `go test` nas Notificações; e a validação do `docker-compose.prod.yml` com o build de todas as imagens de produção. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, e os das Notificações tratam as mensagens sem RabbitMQ; nenhum dos dois precisa do RabbitMQ no CI.
+O GitHub Actions roda, em cada pull request e em cada push na `main`, quatro jobs: Pint, PHPStan, Deptrac e PHPUnit em Pedidos de Viagem; golangci-lint e `go test` nas Notificações; o lint da especificação OpenAPI com o Redocly CLI; e a validação do `docker-compose.prod.yml` com o build de todas as imagens de produção. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, e os das Notificações tratam as mensagens sem RabbitMQ; nenhum dos dois precisa do RabbitMQ no CI.
