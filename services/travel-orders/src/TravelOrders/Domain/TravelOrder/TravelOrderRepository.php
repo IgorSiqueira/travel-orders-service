@@ -16,5 +16,10 @@ interface TravelOrderRepository
 
     public function save(TravelOrder $travelOrder): void;
 
+    /**
+     * Carrega o pedido para um comando, travando-o até o fim da transação em curso: dois comandos
+     * sobre o mesmo pedido (edição e Decisão, por exemplo) rodam um depois do outro, desde que
+     * cada um carregue e grave o pedido dentro de uma mesma transação.
+     */
     public function find(TravelOrderId $id): ?TravelOrder;
 }
