@@ -7,7 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
-use TravelOrders\Infrastructure\Keycloak\KeycloakUnavailable;
+use TravelOrders\Application\Identity\IdentityProviderUnavailable;
 
 /**
  * Resposta de erro no formato RFC 9457 (Problem Details for HTTP APIs).
@@ -37,7 +37,7 @@ final class ProblemDetails
         return match (true) {
             $exception instanceof ValidationException => self::response(422, extensions: ['errors' => $exception->errors()]),
             $exception instanceof AuthenticationException => self::response(401, headers: ['WWW-Authenticate' => 'Bearer']),
-            $exception instanceof KeycloakUnavailable => self::response(503, 'O serviço de autenticação está temporariamente indisponível.'),
+            $exception instanceof IdentityProviderUnavailable => self::response(503, 'O serviço de autenticação está temporariamente indisponível.'),
             $exception instanceof HttpExceptionInterface => self::response($exception->getStatusCode(), headers: $exception->getHeaders()),
             default => self::response(500),
         };

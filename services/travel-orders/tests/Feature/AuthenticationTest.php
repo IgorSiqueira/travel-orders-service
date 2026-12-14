@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Auth\KeycloakUser;
+use App\Auth\AuthenticatedUser;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
-use TravelOrders\Domain\Person;
+use TravelOrders\Application\Identity\CurrentPerson;
 
 class AuthenticationTest extends TestCase
 {
@@ -27,14 +27,18 @@ class AuthenticationTest extends TestCase
         $this->keycloak = FakeKeycloak::fake();
 
         // Rota de teste dentro do grupo da API versionada, como as rotas de routes/api.php.
-        Route::middleware('api')->get(self::PROTECTED_ROUTE, fn (Person $person) => [
-            'id' => $person->id,
-            'name' => $person->name,
-            'email' => $person->email,
-            'is_administrator' => $person->isAdministrator,
-        ]);
+        Route::middleware('api')->get(self::PROTECTED_ROUTE, function (CurrentPerson $currentPerson): array {
+            $person = $currentPerson->get();
+
+            return [
+                'id' => $person->id,
+                'name' => $person->name,
+                'email' => $person->email,
+                'is_administrator' => $person->isAdministrator,
+            ];
+        });
         Route::middleware('api')->get('/api/v1/usuario-do-guard', fn (Request $request) => [
-            'class' => $request->user() instanceof KeycloakUser ? KeycloakUser::class : null,
+            'class' => $request->user() instanceof AuthenticatedUser ? AuthenticatedUser::class : null,
             'auth_id' => Auth::id(),
         ]);
     }
@@ -58,7 +62,7 @@ class AuthenticationTest extends TestCase
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/usuario-do-guard');
 
         $response->assertOk()->assertExactJson([
-            'class' => KeycloakUser::class,
+            'class' => AuthenticatedUser::class,
             'auth_id' => 'a1b2c3d4-0000-4000-8000-000000000001',
         ]);
     }
@@ -69,6 +73,13 @@ class AuthenticationTest extends TestCase
         $this->withToken($this->keycloak->administratorToken())->getJson(self::PROTECTED_ROUTE)->assertJsonPath('is_administrator', true);
 
         $this->assertUnauthorized($this->withoutToken()->getJson(self::PROTECTED_ROUTE));
+    }
+
+    public function test_current_person_outside_an_authenticated_route_is_unauthorized(): void
+    {
+        Route::get('/fora-da-api', fn (CurrentPerson $currentPerson) => ['id' => $currentPerson->get()->id]);
+
+        $this->assertUnauthorized($this->getJson('/fora-da-api'));
     }
 
     public function test_valid_requester_token_exposes_the_authenticated_person(): void

@@ -8,6 +8,7 @@ use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpClient;
 use Throwable;
+use TravelOrders\Application\Identity\IdentityProviderUnavailable;
 
 /**
  * Chaves públicas de assinatura do realm, lidas do JWKS do Keycloak e mantidas em cache.
@@ -38,7 +39,7 @@ final class RealmKeys
      * @param  string|null  $kid  `kid` do token a verificar; se não estiver entre as chaves em cache, o JWKS é buscado de novo
      * @return array<string, Key>
      *
-     * @throws KeycloakUnavailable
+     * @throws IdentityProviderUnavailable
      */
     public function signingKeys(?string $kid): array
     {
@@ -65,13 +66,13 @@ final class RealmKeys
         try {
             $response = $this->http->acceptJson()->connectTimeout(2)->timeout(5)->get($this->jwksUrl);
         } catch (ConnectionException $exception) {
-            throw new KeycloakUnavailable("Falha ao conectar ao JWKS em {$this->jwksUrl}", previous: $exception);
+            throw new IdentityProviderUnavailable("Falha ao conectar ao JWKS em {$this->jwksUrl}", previous: $exception);
         }
 
         $jwks = $response->json();
 
         if (! $response->successful() || ! is_array($jwks)) {
-            throw new KeycloakUnavailable("JWKS em {$this->jwksUrl} respondeu HTTP {$response->status()}");
+            throw new IdentityProviderUnavailable("JWKS em {$this->jwksUrl} respondeu HTTP {$response->status()}");
         }
 
         // Valida antes de guardar, para não manter em cache uma resposta inútil.
@@ -100,7 +101,7 @@ final class RealmKeys
         try {
             return JWK::parseKeySet(['keys' => $keys], 'RS256');
         } catch (Throwable $exception) {
-            throw new KeycloakUnavailable("JWKS em {$this->jwksUrl} não tem chaves RS256 válidas", previous: $exception);
+            throw new IdentityProviderUnavailable("JWKS em {$this->jwksUrl} não tem chaves RS256 válidas", previous: $exception);
         }
     }
 }

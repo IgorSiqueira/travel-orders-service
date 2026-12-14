@@ -6,32 +6,35 @@ use Illuminate\Auth\GuardHelpers;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use TravelOrders\Infrastructure\Keycloak\InvalidToken;
-use TravelOrders\Infrastructure\Keycloak\KeycloakTokenVerifier;
-use TravelOrders\Infrastructure\Keycloak\KeycloakUnavailable;
+use TravelOrders\Application\Identity\AccessTokenVerifier;
+use TravelOrders\Application\Identity\IdentityProviderUnavailable;
+use TravelOrders\Application\Identity\InvalidAccessToken;
 
 /**
- * Guard do Laravel que autentica pelo token de acesso do Keycloak no cabeçalho Authorization.
+ * Guard do Laravel que autentica pelo token de acesso (Bearer) do cabeçalho Authorization.
+ *
+ * Quem valida o token é o {@see AccessTokenVerifier}; o concreto (Keycloak) é escolhido no
+ * IdentityServiceProvider.
  *
  * Diferente do RequestGuard do framework, esquece a pessoa quando a requisição muda, para
  * que cada requisição seja autenticada pelo próprio token mesmo quando várias passam pelo
  * mesmo processo (como nos testes).
  */
-final class KeycloakGuard implements Guard
+final class AccessTokenGuard implements Guard
 {
     use GuardHelpers;
 
     public function __construct(
-        private readonly KeycloakTokenVerifier $verifier,
+        private readonly AccessTokenVerifier $verifier,
         private Request $request,
     ) {}
 
     /**
-     * @throws KeycloakUnavailable quando as chaves públicas do realm não podem ser obtidas
+     * @throws IdentityProviderUnavailable quando o token não pode ser verificado agora
      */
-    public function user(): ?KeycloakUser
+    public function user(): ?AuthenticatedUser
     {
-        if ($this->user instanceof KeycloakUser) {
+        if ($this->user instanceof AuthenticatedUser) {
             return $this->user;
         }
 
@@ -42,8 +45,8 @@ final class KeycloakGuard implements Guard
         }
 
         try {
-            return $this->user = new KeycloakUser($this->verifier->verify($token));
-        } catch (InvalidToken $exception) {
+            return $this->user = new AuthenticatedUser($this->verifier->verify($token));
+        } catch (InvalidAccessToken $exception) {
             Log::notice($exception->getMessage());
 
             return null;

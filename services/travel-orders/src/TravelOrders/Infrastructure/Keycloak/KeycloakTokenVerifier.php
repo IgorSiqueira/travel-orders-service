@@ -6,6 +6,9 @@ use DateTimeInterface;
 use Firebase\JWT\JWT;
 use stdClass;
 use Throwable;
+use TravelOrders\Application\Identity\AccessTokenVerifier;
+use TravelOrders\Application\Identity\IdentityProviderUnavailable;
+use TravelOrders\Application\Identity\InvalidAccessToken;
 use TravelOrders\Domain\Person;
 
 /**
@@ -15,7 +18,7 @@ use TravelOrders\Domain\Person;
  * dentro da validade, emitidos pela URL pública do Keycloak (`iss`) e destinados a este
  * serviço (`aud`).
  */
-final class KeycloakTokenVerifier
+final class KeycloakTokenVerifier implements AccessTokenVerifier
 {
     /**
      * Tolerância para diferenças de relógio entre o Keycloak e a API.
@@ -34,8 +37,8 @@ final class KeycloakTokenVerifier
     ) {}
 
     /**
-     * @throws InvalidToken
-     * @throws KeycloakUnavailable
+     * @throws InvalidAccessToken
+     * @throws IdentityProviderUnavailable
      */
     public function verify(string $token): Person
     {
@@ -47,7 +50,7 @@ final class KeycloakTokenVerifier
         try {
             $claims = JWT::decode($token, $keys);
         } catch (Throwable $exception) {
-            throw new InvalidToken('Token recusado: '.$exception->getMessage(), previous: $exception);
+            throw new InvalidAccessToken('Token recusado: '.$exception->getMessage(), previous: $exception);
         } finally {
             JWT::$timestamp = null;
         }
@@ -62,7 +65,7 @@ final class KeycloakTokenVerifier
         try {
             $header = JWT::jsonDecode(JWT::urlsafeB64Decode(explode('.', $token)[0]));
         } catch (Throwable $exception) {
-            throw new InvalidToken('Cabeçalho do token ilegível', previous: $exception);
+            throw new InvalidAccessToken('Cabeçalho do token ilegível', previous: $exception);
         }
 
         $kid = $header instanceof stdClass ? ($header->kid ?? null) : null;
@@ -73,21 +76,21 @@ final class KeycloakTokenVerifier
     private function assertIsAccessTokenForThisService(stdClass $claims): void
     {
         if (! isset($claims->exp)) {
-            throw new InvalidToken('Token sem expiração (exp)');
+            throw new InvalidAccessToken('Token sem expiração (exp)');
         }
 
         $issuer = $claims->iss ?? null;
         if ($issuer !== $this->issuer) {
-            throw new InvalidToken('Emissor (iss) inesperado: '.(is_string($issuer) ? $issuer : 'ausente').'; esperado: '.$this->issuer);
+            throw new InvalidAccessToken('Emissor (iss) inesperado: '.(is_string($issuer) ? $issuer : 'ausente').'; esperado: '.$this->issuer);
         }
 
         $audiences = $claims->aud ?? [];
         if (! in_array($this->audience, is_array($audiences) ? $audiences : [$audiences], true)) {
-            throw new InvalidToken("Audiência (aud) não inclui {$this->audience}");
+            throw new InvalidAccessToken("Audiência (aud) não inclui {$this->audience}");
         }
 
         if (($claims->typ ?? null) !== 'Bearer') {
-            throw new InvalidToken('Não é um token de acesso (typ diferente de Bearer)');
+            throw new InvalidAccessToken('Não é um token de acesso (typ diferente de Bearer)');
         }
     }
 
@@ -108,7 +111,7 @@ final class KeycloakTokenVerifier
         $value = $claims->{$claim} ?? null;
 
         if (! is_string($value) || trim($value) === '') {
-            throw new InvalidToken("Token sem a claim {$claim}");
+            throw new InvalidAccessToken("Token sem a claim {$claim}");
         }
 
         return $value;
