@@ -26,4 +26,15 @@ abstract class TestCase extends BaseTestCase
                 ...$extensions,
             ]);
     }
+
+    /**
+     * Verifica a resposta de quem não enviou um token de acesso válido.
+     *
+     * @param  TestResponse<Response>  $response
+     */
+    protected function assertUnauthorized(TestResponse $response): void
+    {
+        $this->assertProblem($response, 401, 'Não autenticado', 'É preciso enviar um token de acesso válido.');
+        $response->assertHeader('WWW-Authenticate', 'Bearer');
+    }
 }

@@ -30,7 +30,7 @@ class DestinationCatalogSearchTest extends TestCase
     {
         $response = $this->withoutToken()->getJson('/api/v1/destinations?q=sao paulo');
 
-        $this->assertProblem($response, 401, 'Não autenticado', 'É preciso enviar um token de acesso válido.');
+        $this->assertUnauthorized($response);
     }
 
     public function test_search_without_accents_finds_destination_with_accents(): void

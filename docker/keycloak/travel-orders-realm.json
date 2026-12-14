@@ -7,9 +7,6 @@
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
-  "internationalizationEnabled": true,
-  "supportedLocales": ["pt-BR"],
-  "defaultLocale": "pt-BR",
   "roles": {
     "realm": [
       {

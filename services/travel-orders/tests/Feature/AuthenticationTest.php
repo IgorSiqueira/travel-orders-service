@@ -7,9 +7,7 @@ use Firebase\JWT\JWT;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
 use TravelOrders\Application\Identity\CurrentPerson;
@@ -232,17 +230,18 @@ class AuthenticationTest extends TestCase
         $this->assertProblem($response, 503, 'Serviço indisponível', 'O serviço de autenticação está temporariamente indisponível.');
     }
 
+    public function test_token_with_unknown_kid_is_unauthorized_even_if_keycloak_goes_down(): void
+    {
+        $this->withToken($this->keycloak->requesterToken())->getJson(self::PROTECTED_ROUTE)->assertOk();
+        $this->keycloak->goOffline();
+
+        $response = $this->withToken($this->keycloak->requesterToken(kid: 'kid-inventado'))->getJson(self::PROTECTED_ROUTE);
+
+        $this->assertUnauthorized($response);
+    }
+
     public function test_health_check_stays_public(): void
     {
         $this->getJson('/health')->assertOk();
-    }
-
-    /**
-     * @param  TestResponse<Response>  $response
-     */
-    private function assertUnauthorized(TestResponse $response): void
-    {
-        $this->assertProblem($response, 401, 'Não autenticado', 'É preciso enviar um token de acesso válido.');
-        $response->assertHeader('WWW-Authenticate', 'Bearer');
     }
 }

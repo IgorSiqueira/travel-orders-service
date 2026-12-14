@@ -7,7 +7,7 @@ set -eu
 
 response=$(curl -sS -X POST "${KEYCLOAK_INTERNAL_URL}/realms/${KEYCLOAK_REALM:-travel-orders}/protocol/openid-connect/token" \
     --data-urlencode grant_type=password \
-    --data-urlencode client_id="${KEYCLOAK_AUDIENCE:-travel-orders-api}" \
+    --data-urlencode client_id="${KEYCLOAK_CLIENT_ID:-travel-orders-api}" \
     --data-urlencode username="$1" \
     --data-urlencode password="$2")
 

@@ -2,6 +2,7 @@
 
 namespace TravelOrders\Infrastructure\Keycloak;
 
+use Closure;
 use DateTimeInterface;
 use Firebase\JWT\JWT;
 use stdClass;
@@ -26,14 +27,14 @@ final class KeycloakTokenVerifier implements AccessTokenVerifier
     private const LEEWAY_SECONDS = 5;
 
     /**
-     * @param  \Closure(): DateTimeInterface  $clock
+     * @param  Closure(): DateTimeInterface  $clock
      */
     public function __construct(
         private readonly RealmKeys $realmKeys,
         private readonly string $issuer,
         private readonly string $audience,
         private readonly string $administratorRole,
-        private readonly \Closure $clock,
+        private readonly Closure $clock,
     ) {}
 
     /**

@@ -7,6 +7,7 @@ use Firebase\JWT\Key;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpClient;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 use TravelOrders\Application\Identity\IdentityProviderUnavailable;
 
@@ -46,20 +47,29 @@ final class RealmKeys
         $jwks = $this->cache->get(self::CACHE_KEY);
 
         if (! is_array($jwks)) {
-            return $this->parse($this->refresh());
+            return $this->refresh();
         }
 
         $keys = $this->parse($jwks);
 
-        if ($kid !== null && ! isset($keys[$kid]) && $this->cache->add(self::REFRESH_LOCK_KEY, true, self::REFRESH_INTERVAL_SECONDS)) {
-            return $this->parse($this->refresh());
+        if ($kid === null || isset($keys[$kid]) || ! $this->cache->add(self::REFRESH_LOCK_KEY, true, self::REFRESH_INTERVAL_SECONDS)) {
+            return $keys;
         }
 
-        return $keys;
+        try {
+            return $this->refresh();
+        } catch (IdentityProviderUnavailable $exception) {
+            // As chaves em cache continuam valendo: o token com `kid` desconhecido será recusado (401).
+            Log::warning('Não foi possível recarregar as chaves públicas do Keycloak; seguem as do cache.', ['exception' => $exception]);
+
+            return $keys;
+        }
     }
 
     /**
-     * @return array<mixed>
+     * Busca o JWKS no Keycloak e guarda em cache, se tiver chaves de assinatura utilizáveis.
+     *
+     * @return array<string, Key>
      */
     private function refresh(): array
     {
@@ -75,11 +85,11 @@ final class RealmKeys
             throw new IdentityProviderUnavailable("JWKS em {$this->jwksUrl} respondeu HTTP {$response->status()}");
         }
 
-        // Valida antes de guardar, para não manter em cache uma resposta inútil.
-        $this->parse($jwks);
+        // Interpreta antes de guardar, para não manter em cache uma resposta inútil.
+        $keys = $this->parse($jwks);
         $this->cache->put(self::CACHE_KEY, $jwks, $this->cacheTtlSeconds);
 
-        return $jwks;
+        return $keys;
     }
 
     /**
