@@ -113,11 +113,13 @@ Em produção o token de acesso vale **15 minutos**; no desenvolvimento continua
 
 ## Passos no túnel da Cloudflare
 
-No painel **Zero Trust > Networks > Tunnels**, no túnel que já leva ao servidor do Coolify, aba **Public Hostname** (ou **Published application routes**), acrescente uma rota por subdomínio, todas para o Traefik do Coolify:
+Primeiro confira se já não está pronto. No túnel do servidor (`ServidorPessoal`), aba **Rotas**, existe uma rota curinga `*.wizardtech.com.br` → `http://localhost:80` (o Traefik do Coolify), e o DNS da zona tem o registro curinga apontando para o túnel. Com os dois, os cinco subdomínios já chegam ao Traefik e não há nada a criar. Para conferir, antes do deploy `curl -s -o /dev/null -w '%{http_code}' https://travel-api.wizardtech.com.br/` responde um erro do Traefik (404 ou 503), e não um erro de DNS ou da Cloudflare (530 ou 1033).
+
+Sem a rota curinga, no painel **Zero Trust > Networks > Tunnels**, no túnel que leva ao servidor do Coolify, aba **Rotas** (ou **Public Hostname**), acrescente uma rota por subdomínio, todas para o Traefik do Coolify, antes de qualquer rota mais genérica (a primeira que casa é a que vale):
 
 | Subdomínio | Domínio | Serviço |
 |---|---|---|
-| `travel-api` | `wizardtech.com.br` | o mesmo destino HTTP das rotas que já levam ao Coolify (por exemplo `http://localhost:80`, com o `cloudflared` na rede do host) |
+| `travel-api` | `wizardtech.com.br` | o mesmo destino HTTP das rotas que já levam ao Traefik do Coolify (`http://localhost:80`, com o `cloudflared` na rede do host) |
 | `travel-auth` | `wizardtech.com.br` | idem |
 | `travel-rabbitmq` | `wizardtech.com.br` | idem |
 | `travel-notifications` | `wizardtech.com.br` | idem |
