@@ -7,6 +7,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Support\Facades\Route;
+use TravelOrders\Application\TravelOrder\TravelOrderNotFound;
+use TravelOrders\Domain\TravelOrder\TravelOrderIsNoLongerRequested;
 use TravelOrders\Domain\TravelOrder\TravelOrderRuleViolation;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -29,5 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Regra do agregado violada pelos dados enviados: vira 422 no campo correspondente.
         $exceptions->map(fn (TravelOrderRuleViolation $violation) => TravelOrderRuleViolationMapper::toValidationException($violation));
+        // Respostas esperadas, traduzidas em ProblemDetails (409 e 404), e não erros do serviço: nada a registrar no log.
+        $exceptions->dontReport([TravelOrderIsNoLongerRequested::class, TravelOrderNotFound::class]);
         $exceptions->render(fn (Throwable $exception) => ProblemDetails::fromThrowable($exception));
     })->create();
