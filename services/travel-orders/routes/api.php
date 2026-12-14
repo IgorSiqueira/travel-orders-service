@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\RequestTravelOrderController;
 use App\Http\Controllers\SearchDestinationsController;
+use App\Http\Controllers\ShowTravelOrderController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -8,3 +10,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/destinations', SearchDestinationsController::class);
+
+Route::post('/travel-orders', RequestTravelOrderController::class);
+// Identificador que não é UUID não chega ao controller: responde 404, como um pedido inexistente.
+Route::get('/travel-orders/{id}', ShowTravelOrderController::class)->whereUuid('id')->name('travel-orders.show');

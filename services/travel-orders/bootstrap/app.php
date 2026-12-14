@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\HealthController;
 use App\Http\ProblemDetails;
+use App\Http\TravelOrderRuleViolationMapper;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Support\Facades\Route;
+use TravelOrders\Domain\TravelOrder\TravelOrderRuleViolation;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,5 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Regra do agregado violada pelos dados enviados: vira 422 no campo correspondente.
+        $exceptions->map(fn (TravelOrderRuleViolation $violation) => TravelOrderRuleViolationMapper::toValidationException($violation));
         $exceptions->render(fn (Throwable $exception) => ProblemDetails::fromThrowable($exception));
     })->create();

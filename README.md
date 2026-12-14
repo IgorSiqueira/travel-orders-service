@@ -109,6 +109,28 @@ curl -H "Authorization: Bearer $(make -s token-solicitante)" 'http://localhost:8
 
 O texto da busca (`q`) precisa ter ao menos 2 caracteres; do contrário a resposta é 422.
 
+## Pedidos de Viagem
+
+O Solicitante cria um Pedido de Viagem com o código IBGE do Destino, a Ida e, opcionalmente, a Volta. Nome e e-mail do Solicitante vêm do token, nunca do corpo da requisição. Datas precisam estar em ISO 8601 com fuso horário e voltam sempre em UTC:
+
+```bash
+TOKEN=$(make -s token-solicitante)
+curl -s -X POST http://localhost:8088/api/v1/travel-orders \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"destination_id":3550308,"departure_at":"2027-03-15T09:30:00-03:00","return_at":"2027-03-20T18:00:00-03:00"}'
+```
+
+A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
+
+```json
+{"data":{"id":"0b6c…","requester":{"id":"…","name":"Bruno Costa","email":"bruno.costa@example.com"},
+ "destination":{"id":3550308,"name":"São Paulo","state":"SP"},
+ "departure_at":"2027-03-15T12:30:00Z","return_at":"2027-03-20T21:00:00Z",
+ "status":"requested","decision":null,"created_at":"…","updated_at":"…"}}
+```
+
+`GET /api/v1/travel-orders/{id}` devolve o pedido no mesmo formato. Um Solicitante que consulta o pedido de outra pessoa recebe 404, como se ele não existisse; o Administrador consulta qualquer pedido. Destino fora do Catálogo, Ida ausente ou que não está no futuro, Volta igual ou anterior à Ida e datas sem fuso respondem 422, com o erro em cada campo.
+
 ## Erros da API
 
 Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), com `title` e `detail` em português.
