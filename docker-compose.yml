@@ -7,8 +7,12 @@ services:
       target: dev
     volumes:
       - ./services/travel-orders:/var/www/html
+      # Contratos dos eventos (JSON Schema), na raiz do repositório, para os testes de contrato.
+      - ./contracts:/contracts:ro
     environment:
       DB_HOST: mysql
+      # Onde os testes de contrato acham contracts/ (fora do container, o padrão é a raiz do repositório).
+      CONTRACTS_PATH: /contracts
       # Pública: a URL pela qual se pede o token, a mesma que sai no `iss`. Interna: por onde a API busca o JWKS.
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:${KEYCLOAK_PORT:-8180}}
       KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}

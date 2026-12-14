@@ -9,6 +9,9 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 use TravelOrders\Application\Identity\IdentityProviderUnavailable;
 use TravelOrders\Application\TravelOrder\TravelOrderNotFound;
+use TravelOrders\Domain\TravelOrder\DecisionNotAllowed;
+use TravelOrders\Domain\TravelOrder\OnlyAnAdministratorDecides;
+use TravelOrders\Domain\TravelOrder\RequesterCannotDecide;
 use TravelOrders\Domain\TravelOrder\TravelOrderIsNoLongerRequested;
 
 /**
@@ -39,11 +42,21 @@ final class ProblemDetails
         return match (true) {
             $exception instanceof ValidationException => self::response(422, extensions: ['errors' => $exception->errors()]),
             $exception instanceof AuthenticationException => self::response(401, headers: ['WWW-Authenticate' => 'Bearer']),
+            $exception instanceof DecisionNotAllowed => self::response(403, self::decisionNotAllowedDetail($exception)),
             $exception instanceof IdentityProviderUnavailable => self::response(503, 'O serviço de autenticação está temporariamente indisponível.'),
             $exception instanceof TravelOrderIsNoLongerRequested => self::response(409, 'O Pedido de Viagem já recebeu uma Decisão e não está mais Solicitado.'),
             $exception instanceof TravelOrderNotFound => self::response(404),
             $exception instanceof HttpExceptionInterface => self::response($exception->getStatusCode(), headers: $exception->getHeaders()),
             default => self::response(500),
+        };
+    }
+
+    private static function decisionNotAllowedDetail(DecisionNotAllowed $exception): ?string
+    {
+        return match (true) {
+            $exception instanceof OnlyAnAdministratorDecides => 'Só um Administrador pode aprovar ou cancelar um Pedido de Viagem.',
+            $exception instanceof RequesterCannotDecide => 'Você não pode aprovar nem cancelar um Pedido de Viagem do qual é o Solicitante.',
+            default => null,
         };
     }
 

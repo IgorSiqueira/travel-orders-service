@@ -11,6 +11,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
+use TravelOrders\Domain\TravelOrder\TravelOrder;
+use TravelOrders\Domain\TravelOrder\TravelOrderId;
+use TravelOrders\Domain\TravelOrder\TravelOrderRepository;
 
 class EditTravelOrderTest extends TestCase
 {
@@ -269,6 +272,46 @@ class EditTravelOrderTest extends TestCase
             ->patchJson('/api/v1/travel-orders/'.$id, ['destination_id' => 3304557]);
 
         $response->assertOk()->assertJsonPath('data.destination.id', 3304557);
+    }
+
+    /**
+     * O repositório trava o pedido ao carregá-lo (FOR UPDATE) só dentro de uma transação: é ela que
+     * impede uma Decisão simultânea de ser apagada quando a edição grava o pedido.
+     */
+    public function test_edit_loads_and_saves_the_travel_order_in_one_transaction(): void
+    {
+        $created = $this->createTravelOrderAsRequester();
+        $repository = new class($this->app->make(TravelOrderRepository::class)) implements TravelOrderRepository
+        {
+            /** @var list<int> */
+            public array $transactionLevels = [];
+
+            public function __construct(private readonly TravelOrderRepository $repository) {}
+
+            public function nextIdentity(): TravelOrderId
+            {
+                return $this->repository->nextIdentity();
+            }
+
+            public function save(TravelOrder $travelOrder): void
+            {
+                $this->transactionLevels[] = DB::transactionLevel();
+                $this->repository->save($travelOrder);
+            }
+
+            public function find(TravelOrderId $id): ?TravelOrder
+            {
+                $this->transactionLevels[] = DB::transactionLevel();
+
+                return $this->repository->find($id);
+            }
+        };
+        $this->app->instance(TravelOrderRepository::class, $repository);
+        $levelOutsideTheEdit = DB::transactionLevel();
+
+        $this->editAsRequester($created['id'], ['destination_id' => 3304557])->assertOk();
+
+        $this->assertSame([$levelOutsideTheEdit + 1, $levelOutsideTheEdit + 1], $repository->transactionLevels);
     }
 
     public function test_travel_order_that_does_not_exist_is_not_found(): void

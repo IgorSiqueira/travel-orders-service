@@ -3,6 +3,8 @@
 namespace TravelOrders\Infrastructure\TravelOrder;
 
 use Illuminate\Support\Str;
+use TravelOrders\Domain\TravelOrder\Administrator;
+use TravelOrders\Domain\TravelOrder\Decision;
 use TravelOrders\Domain\TravelOrder\DepartureTime;
 use TravelOrders\Domain\TravelOrder\DestinationId;
 use TravelOrders\Domain\TravelOrder\Requester;
@@ -36,12 +38,19 @@ final readonly class EloquentTravelOrderRepository implements TravelOrderReposit
             'departure_at' => $travelOrder->departure()->value,
             'return_at' => $travelOrder->return()?->value,
             'status' => $travelOrder->status()->value,
+            'decided_by_id' => $travelOrder->decision()?->decidedBy->id,
+            'decided_by_name' => $travelOrder->decision()?->decidedBy->name,
+            'decided_at' => $travelOrder->decision()?->decidedAt,
         ])->save();
     }
 
+    /**
+     * Trava a linha do pedido (FOR UPDATE) até o fim da transação em curso, para dois comandos
+     * simultâneos sobre o mesmo pedido não decidirem os dois a partir de Solicitado.
+     */
     public function find(TravelOrderId $id): ?TravelOrder
     {
-        $model = TravelOrderModel::query()->where('uuid', $id->value)->first();
+        $model = TravelOrderModel::query()->where('uuid', $id->value)->lockForUpdate()->first();
 
         return $model === null ? null : TravelOrder::reconstitute(
             TravelOrderId::fromString($model->uuid),
@@ -50,6 +59,10 @@ final readonly class EloquentTravelOrderRepository implements TravelOrderReposit
             DepartureTime::fromDateTime($model->departure_at),
             $model->return_at === null ? null : ReturnTime::fromDateTime($model->return_at),
             TravelOrderStatus::from($model->status),
+            $model->decided_at === null ? null : new Decision(
+                Administrator::reconstitute((string) $model->decided_by_id, (string) $model->decided_by_name),
+                $model->decided_at,
+            ),
         );
     }
 }
