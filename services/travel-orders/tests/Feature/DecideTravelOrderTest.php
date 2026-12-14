@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\CreatesTravelOrders;
 use Tests\Support\DecisionEventContract;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
@@ -17,6 +18,7 @@ use TravelOrders\Domain\TravelOrder\TravelOrderDecided;
 
 class DecideTravelOrderTest extends TestCase
 {
+    use CreatesTravelOrders;
     use DecisionEventContract;
     use RefreshDatabase;
 
@@ -27,8 +29,6 @@ class DecideTravelOrderTest extends TestCase
         'email' => 'davi.rocha@example.com',
         'realm_access' => ['roles' => ['default-roles-travel-orders', 'travel-admin']],
     ];
-
-    private FakeKeycloak $keycloak;
 
     protected function setUp(): void
     {
@@ -120,7 +120,7 @@ class DecideTravelOrderTest extends TestCase
 
     public function test_cancellation_records_travel_order_cancelled_event_in_the_outbox(): void
     {
-        $created = $this->createTravelOrderAs($this->keycloak->requesterToken(), returnAt: null);
+        $created = $this->createTravelOrderAsRequester(['return_at' => null]);
 
         $this->withToken($this->keycloak->administratorToken())
             ->postJson('/api/v1/travel-orders/'.$created['id'].'/cancel')
@@ -346,37 +346,5 @@ class DecideTravelOrderTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'requested')
             ->assertJsonPath('data.decision', null);
-    }
-
-    /**
-     * Cria um Pedido de Viagem como o Solicitante padrão e devolve o pedido da resposta.
-     *
-     * @return array<string, mixed>
-     */
-    private function createTravelOrderAsRequester(): array
-    {
-        return $this->createTravelOrderAs($this->keycloak->requesterToken());
-    }
-
-    /**
-     * Cria um Pedido de Viagem com o token informado e devolve o pedido da resposta.
-     *
-     * @return array<string, mixed>
-     */
-    private function createTravelOrderAs(string $token, ?string $returnAt = '2027-03-20T18:00:00-03:00'): array
-    {
-        /** @var array<string, mixed> $travelOrder */
-        $travelOrder = $this->withToken($token)
-            ->postJson('/api/v1/travel-orders', [
-                'destination_id' => 3550308,
-                'departure_at' => '2027-03-15T09:30:00-03:00',
-                'return_at' => $returnAt,
-            ])
-            ->assertCreated()
-            ->json('data');
-
-        $this->withoutToken();
-
-        return $travelOrder;
     }
 }
