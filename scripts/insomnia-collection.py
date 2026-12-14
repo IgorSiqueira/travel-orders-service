@@ -166,6 +166,8 @@ def represent_str(dumper, value):
 
 Dumper.add_representer(str, represent_str)
 
+# O Insomnia só reconhece a coleção v5 se o arquivo começar com "type: ", então o comentário vem depois dessa linha.
+document = yaml.dump(collection, Dumper=Dumper, allow_unicode=True, sort_keys=False, width=120)
+type_line, rest = document.split("\n", 1)
 with open(OUTPUT_PATH, "w", encoding="utf-8") as output:
-    output.write(header)
-    yaml.dump(collection, output, Dumper=Dumper, allow_unicode=True, sort_keys=False, width=120)
+    output.write(type_line + "\n" + header + rest)

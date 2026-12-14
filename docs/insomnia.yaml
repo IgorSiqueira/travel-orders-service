@@ -1,6 +1,6 @@
+type: collection.insomnia.rest/5.0
 # Coleção do Insomnia da API de Pedidos de Viagem, com os ambientes Produção e Local.
 # Gerada de docs/openapi.yaml por scripts/insomnia-collection.py (make insomnia): não edite à mão.
-type: collection.insomnia.rest/5.0
 schema_version: '5.1'
 name: API de Pedidos de Viagem
 meta:
