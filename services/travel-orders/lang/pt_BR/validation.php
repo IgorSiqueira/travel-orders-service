@@ -21,6 +21,7 @@ return [
     'date' => 'O campo :attribute deve ser uma data válida.',
     'date_format' => 'O campo :attribute deve estar no formato :format.',
     'email' => 'O campo :attribute deve ser um e-mail válido.',
+    'enum' => 'O valor informado em :attribute não é permitido.',
     'exists' => 'O valor informado em :attribute não existe.',
     'in' => 'O valor informado em :attribute não é permitido.',
     'integer' => 'O campo :attribute deve ser um número inteiro.',
@@ -52,6 +53,13 @@ return [
         ],
         'return_at' => [
             'after_departure' => 'A Volta deve ser posterior à Ida.',
+        ],
+        // Faixas de datas da listagem de Pedidos de Viagem (App\Http\Requests\ListTravelOrdersRequest).
+        'created_to' => [
+            'after_start' => 'A data final da criação não pode ser anterior à data inicial.',
+        ],
+        'travel_to' => [
+            'after_start' => 'A data final do período da viagem não pode ser anterior à data inicial.',
         ],
     ],
 
