@@ -92,6 +92,17 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  openapi:
+    name: Especificação OpenAPI
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # Mesma versão do REDOCLY_IMAGE do Makefile; as regras estão no redocly.yaml.
+      - name: Redocly lint
+        run: docker run --rm -v "$PWD":/repo:ro -w /repo redocly/cli:2.91.0 lint
+
   production-images:
     name: Imagens de produção
     runs-on: ubuntu-latest

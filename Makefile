@@ -3,7 +3,7 @@
 COMPOSE := docker compose
 APP := $(COMPOSE) exec travel-orders-app
 
-.PHONY: up down logs shell test lint fix stan deptrac qa token-admin token-solicitante go-test go-lint
+.PHONY: up down logs shell test lint fix stan deptrac qa token-admin token-solicitante go-test go-lint openapi-lint
 
 # Usuários de teste do realm importado no Keycloak (docker/keycloak/travel-orders-realm.json).
 # Lê o mesmo .env da raiz que o docker compose lê, para as senhas trocadas valerem também aqui.
@@ -44,7 +44,7 @@ stan: ## Roda a análise estática do PHPStan
 deptrac: ## Verifica as regras de dependência entre camadas
 	$(APP) vendor/bin/deptrac analyse
 
-qa: lint stan deptrac test go-lint go-test ## Roda todas as verificações do CI
+qa: lint stan deptrac test go-lint go-test openapi-lint ## Roda todas as verificações do CI
 
 token-admin: ## Imprime um token de acesso do Administrador de teste
 	@$(TOKEN) administrador '$(TRAVEL_ADMIN_PASSWORD)'
@@ -65,3 +65,10 @@ go-test: ## Roda os testes das Notificações (Go)
 
 go-lint: ## Roda o golangci-lint nas Notificações (Go)
 	$(GO_RUN) $(GOLANGCI_LINT_IMAGE) golangci-lint run ./...
+
+# Especificação OpenAPI (docs/openapi.yaml), validada com o Redocly CLI num container descartável,
+# pelas regras do redocly.yaml. Mesma versão do job do OpenAPI em .github/workflows/ci.yml; troque nos dois lugares.
+REDOCLY_IMAGE := redocly/cli:2.91.0
+
+openapi-lint: ## Valida a especificação OpenAPI da API de Pedidos de Viagem
+	docker run --rm -v "$(CURDIR)":/repo:ro -w /repo $(REDOCLY_IMAGE) lint

@@ -1,0 +1,15 @@
+# Configuração do Redocly CLI para o lint da especificação OpenAPI (make openapi-lint e CI).
+apis:
+  travel-orders@v1:
+    root: docs/openapi.yaml
+
+extends:
+  - recommended
+
+rules:
+  # O repositório não declara licença.
+  info-license: off
+  # O servidor local (http://localhost:8088) é de propósito: a coleção importada serve aos dois ambientes.
+  no-server-example.com: off
+  # O /health não tem erro 4xx: responde 200 ou 503.
+  operation-4xx-response: off
