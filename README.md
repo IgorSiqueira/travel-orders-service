@@ -17,7 +17,7 @@ Só o Docker (com Docker Compose). PHP, Composer, MySQL e Keycloak rodam dentro 
 docker compose up -d
 ```
 
-Na primeira subida o container da API instala as dependências do Composer, cria o `.env` a partir do `.env.example`, gera a `APP_KEY` e roda as migrations. Acompanhe com `docker compose logs -f travel-orders-app` até aparecer `ready to handle connections`.
+Na primeira subida o container da API instala as dependências do Composer, cria o `.env` a partir do `.env.example`, gera a `APP_KEY`, roda as migrations e carrega o Catálogo de Destinos (seed). Acompanhe com `docker compose logs -f travel-orders-app` até aparecer `ready to handle connections`.
 
 O Keycloak leva algumas dezenas de segundos para ficar pronto (`docker compose ps` mostra `healthy`). A API não espera por ele: enquanto não consegue buscar as chaves públicas do realm, as rotas de `/api/v1` respondem 503, e voltam a funcionar sozinhas quando o Keycloak sobe.
 
@@ -66,7 +66,7 @@ As senhas podem ser trocadas pelas variáveis `TRAVEL_ADMIN_PASSWORD`, `TRAVEL_R
 
 ```bash
 TOKEN=$(make -s token-admin)
-curl -H "Authorization: Bearer $TOKEN" http://localhost:8088/api/v1/<rota>
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8088/api/v1/destinations?q=sao%20paulo'
 ```
 
 Use `make -s token-solicitante` para um Solicitante. O token vale 1 hora; depois disso a API responde 401 e basta pedir outro.
@@ -92,6 +92,22 @@ Os testes rodam dentro do container, contra o banco `travel_orders_test` do MySQ
 ```bash
 make test
 ```
+
+## Catálogo de Destinos
+
+O Destino de um Pedido de Viagem é sempre um município do Catálogo de Destinos, que tem todos os municípios do IBGE (código IBGE, nome e UF). O seed carrega o catálogo do arquivo versionado [`database/data/destinations.csv`](services/travel-orders/database/data/destinations.csv), sem acessar a rede; o comando que gerou o arquivo a partir da API de localidades do IBGE está no `DestinationCatalogSeeder`.
+
+A busca exige token de acesso (veja [Autenticação](#autenticação)), ignora acentos e maiúsculas e devolve até 20 cidades, primeiro as que começam com o texto:
+
+```bash
+curl -H "Authorization: Bearer $(make -s token-solicitante)" 'http://localhost:8088/api/v1/destinations?q=sao%20paulo'
+```
+
+```json
+{"data":[{"id":3550308,"name":"São Paulo","state":"SP","label":"São Paulo - SP"}, ...]}
+```
+
+O texto da busca (`q`) precisa ter ao menos 2 caracteres; do contrário a resposta é 422.
 
 ## Erros da API
 

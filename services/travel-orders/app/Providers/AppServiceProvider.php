@@ -13,7 +13,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\ServiceProvider;
+use TravelOrders\Application\DestinationCatalog\DestinationCatalogQuery;
 use TravelOrders\Domain\Person;
+use TravelOrders\Infrastructure\DestinationCatalog\EloquentDestinationCatalogQuery;
 use TravelOrders\Infrastructure\Keycloak\KeycloakTokenVerifier;
 use TravelOrders\Infrastructure\Keycloak\RealmKeys;
 
@@ -24,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(DestinationCatalogQuery::class, EloquentDestinationCatalogQuery::class);
+
         $this->app->singleton(RealmKeys::class, fn (Application $app) => new RealmKeys(
             $app->make(HttpClient::class),
             $app->make(Cache::class),
