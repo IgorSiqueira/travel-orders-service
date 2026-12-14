@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('/health', HealthController::class);
         },
     )
+    // Necessário mesmo que não houvesse configuração: registra os grupos de middleware padrão (como o
+    // "api" das rotas de /api/v1) e os globais, como o TrimStrings que remove espaços das entradas.
     ->withMiddleware(function (Middleware $middleware): void {
         // Toda rota de /api/v1 exige um token de acesso do Keycloak (guard "api"); o /health fica fora do grupo.
         $middleware->api(append: ['auth:api']);

@@ -8,7 +8,7 @@ use TravelOrders\Application\Identity\CurrentPerson;
 use TravelOrders\Domain\Person;
 
 /**
- * A pessoa autenticada pelo guard "api" na requisição atual.
+ * A pessoa autenticada pelo guard "api" (token de acesso) na requisição atual.
  */
 final readonly class GuardCurrentPerson implements CurrentPerson
 {

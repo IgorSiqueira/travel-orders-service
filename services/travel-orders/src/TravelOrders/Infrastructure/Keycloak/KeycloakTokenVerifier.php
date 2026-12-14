@@ -44,6 +44,8 @@ final class KeycloakTokenVerifier implements AccessTokenVerifier
     {
         $keys = $this->realmKeys->signingKeys($this->keyId($token));
 
+        // A biblioteca guarda a tolerância e o "agora" em estado estático: ajusta só durante a verificação.
+        $previousLeeway = JWT::$leeway;
         JWT::$leeway = self::LEEWAY_SECONDS;
         JWT::$timestamp = ($this->clock)()->getTimestamp();
 
@@ -52,6 +54,7 @@ final class KeycloakTokenVerifier implements AccessTokenVerifier
         } catch (Throwable $exception) {
             throw new InvalidAccessToken('Token recusado: '.$exception->getMessage(), previous: $exception);
         } finally {
+            JWT::$leeway = $previousLeeway;
             JWT::$timestamp = null;
         }
 

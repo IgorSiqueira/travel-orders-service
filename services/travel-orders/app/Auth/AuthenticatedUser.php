@@ -14,6 +14,8 @@ use TravelOrders\Domain\Person;
  */
 final readonly class AuthenticatedUser implements Authenticatable
 {
+    private const NO_PASSWORD = 'Pessoas autenticadas por token de acesso não têm senha no serviço.';
+
     public function __construct(public Person $person) {}
 
     public function getAuthIdentifierName(): string
@@ -28,12 +30,12 @@ final readonly class AuthenticatedUser implements Authenticatable
 
     public function getAuthPasswordName(): string
     {
-        throw new LogicException('Pessoas autenticadas por token de acesso não têm senha no serviço.');
+        throw new LogicException(self::NO_PASSWORD);
     }
 
     public function getAuthPassword(): string
     {
-        throw new LogicException('Pessoas autenticadas por token de acesso não têm senha no serviço.');
+        throw new LogicException(self::NO_PASSWORD);
     }
 
     public function getRememberToken(): string
