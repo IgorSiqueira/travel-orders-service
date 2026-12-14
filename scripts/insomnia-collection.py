@@ -127,6 +127,50 @@ folders = {
     for index, tag in enumerate(spec["tags"], start=1)
 }
 
+# A rota de token é do Keycloak, não da API, por isso não está no OpenAPI. Entra na coleção só para documentar
+# o pedido de token: as demais requisições já obtêm o token sozinhas pelo OAuth2 da aba Auth.
+TOKEN_REQUEST_DESCRIPTION = """\
+Pede o token de acesso ao Keycloak do ambiente escolhido, com o grant `password`. Esta rota é do Keycloak,
+não da API de Pedidos de Viagem; está aqui só para documentar como o token é obtido.
+
+As outras requisições da coleção não precisam dela: cada uma já pede o token sozinha, pelo OAuth2 da aba
+Auth, com o usuário e a senha do Base Environment.
+
+O `access_token` da resposta vai à API no cabeçalho `Authorization: Bearer <token>`. Ele vale 15 minutos em
+produção e 1 hora no ambiente local. Usuários: `administrador`, `solicitante1` e `solicitante2`, com a
+senha igual ao nome."""
+
+authentication_folder = {
+    "name": "Autenticação",
+    "meta": {
+        "id": "fld_autenticacao",
+        "sortKey": 0,
+        "description": "Como obter o token de acesso no Keycloak.",
+    },
+    "children": [
+        {
+            "url": "{{ _.token_url }}",
+            "name": "Obter token (Keycloak)",
+            "meta": {"id": "req_get_token", "sortKey": 1, "description": TOKEN_REQUEST_DESCRIPTION},
+            "method": "POST",
+            "body": {
+                "mimeType": "application/x-www-form-urlencoded",
+                "params": [
+                    {"name": "grant_type", "value": "password"},
+                    {"name": "client_id", "value": "{{ _.client_id }}"},
+                    {"name": "username", "value": "{{ _.username }}"},
+                    {"name": "password", "value": "{{ _.password }}"},
+                ],
+            },
+            "headers": [
+                {"name": "Content-Type", "value": "application/x-www-form-urlencoded"},
+                {"name": "Accept", "value": "application/json"},
+            ],
+            "authentication": {"type": "none"},
+        }
+    ],
+}
+
 for path, path_item in spec["paths"].items():
     for method, operation in path_item.items():
         if method == "parameters":
@@ -142,7 +186,7 @@ collection = {
         "id": "wrk_travel_orders_api",
         "description": "Coleção gerada de docs/openapi.yaml por scripts/insomnia-collection.py.",
     },
-    "collection": list(folders.values()),
+    "collection": [authentication_folder, *folders.values()],
     "environments": environments,
 }
 
