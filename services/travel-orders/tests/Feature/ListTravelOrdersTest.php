@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Database\Seeders\DestinationCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -155,13 +156,43 @@ class ListTravelOrdersTest extends TestCase
         $response->assertOk()->assertJsonPath('meta.per_page', 100);
     }
 
-    public function test_status_filter_lists_travel_orders_with_the_status(): void
+    #[DataProvider('statuses')]
+    public function test_status_filter_lists_only_travel_orders_with_the_status(string $status): void
     {
-        $requested = $this->createTravelOrder();
+        $byStatus = ['requested' => $this->createTravelOrder()];
+        $byStatus['approved'] = $this->createTravelOrder();
+        $this->decide($byStatus['approved']['id'], 'approved');
+        $byStatus['cancelled'] = $this->createTravelOrder();
+        $this->decide($byStatus['cancelled']['id'], 'cancelled');
 
-        $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?status=requested');
+        $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?status='.$status);
 
-        $response->assertOk()->assertJsonPath('data.*.id', [$requested['id']]);
+        $response->assertOk()
+            ->assertJsonPath('data.*.id', [$byStatus[$status]['id']])
+            ->assertJsonPath('data.0.status', $status);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function statuses(): iterable
+    {
+        yield 'Solicitado' => ['requested'];
+        yield 'Aprovado' => ['approved'];
+        yield 'Cancelado' => ['cancelled'];
+    }
+
+    public function test_listed_travel_order_shows_its_decision(): void
+    {
+        $approved = $this->createTravelOrder();
+        $this->decide($approved['id'], 'approved');
+
+        $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
+
+        $response->assertOk()->assertJsonPath('data.0.decision', [
+            'decided_by' => ['id' => 'a1b2c3d4-0000-4000-8000-0000000000ad', 'name' => 'Ana Lima'],
+            'decided_at' => '2027-03-10T12:00:00Z',
+        ]);
     }
 
     public function test_destination_id_filter_lists_travel_orders_to_the_destination(): void
@@ -483,6 +514,19 @@ class ListTravelOrdersTest extends TestCase
         $response = $this->getJson('/api/v1/travel-orders');
 
         $this->assertUnauthorized($response);
+    }
+
+    /**
+     * Registra uma Decisão direto no banco, enquanto a API ainda não tem as rotas de Decisão (#8).
+     */
+    private function decide(string $id, string $status): void
+    {
+        DB::table('travel_orders')->where('uuid', $id)->update([
+            'status' => $status,
+            'decided_by_id' => 'a1b2c3d4-0000-4000-8000-0000000000ad',
+            'decided_by_name' => 'Ana Lima',
+            'decided_at' => '2027-03-10 12:00:00',
+        ]);
     }
 
     /**
