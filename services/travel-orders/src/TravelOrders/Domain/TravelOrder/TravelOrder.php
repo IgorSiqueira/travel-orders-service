@@ -3,6 +3,7 @@
 namespace TravelOrders\Domain\TravelOrder;
 
 use DateTimeImmutable;
+use TravelOrders\Domain\Person;
 
 /**
  * Agregado Pedido de Viagem: concentra as regras do pedido, sem depender do Laravel (ADR 0001 do serviço).
@@ -12,9 +13,9 @@ final class TravelOrder
     private function __construct(
         private readonly TravelOrderId $id,
         private readonly Requester $requester,
-        private readonly DestinationId $destination,
-        private readonly DepartureTime $departure,
-        private readonly ?ReturnTime $return,
+        private DestinationId $destination,
+        private DepartureTime $departure,
+        private ?ReturnTime $return,
         private readonly TravelOrderStatus $status,
     ) {}
 
@@ -34,13 +35,7 @@ final class TravelOrder
         ?ReturnTime $return,
         DateTimeImmutable $now,
     ): self {
-        if ($departure->value <= $now) {
-            throw new DepartureMustBeInTheFuture;
-        }
-
-        if ($return !== null && $return->value <= $departure->value) {
-            throw new ReturnMustBeAfterDeparture;
-        }
+        self::guardDepartureAndReturn($departure, $return, $now);
 
         return new self($id, $requester, $destination, $departure, $return, TravelOrderStatus::Requested);
     }
@@ -58,6 +53,39 @@ final class TravelOrder
         TravelOrderStatus $status,
     ): self {
         return new self($id, $requester, $destination, $departure, $return, $status);
+    }
+
+    /**
+     * Altera Destino, Ida e Volta do pedido Solicitado; a Volta nula transforma o pedido em só de ida.
+     *
+     * @param  Person  $person  quem pede a edição: só o próprio Solicitante edita, nem o Administrador edita pedido alheio
+     * @param  DateTimeImmutable  $now  o horário atual, vindo de fora para as regras de data serem testáveis
+     *
+     * @throws OnlyTheRequesterEdits
+     * @throws TravelOrderIsNoLongerRequested
+     * @throws DepartureMustBeInTheFuture
+     * @throws ReturnMustBeAfterDeparture
+     */
+    public function edit(
+        Person $person,
+        DestinationId $destination,
+        DepartureTime $departure,
+        ?ReturnTime $return,
+        DateTimeImmutable $now,
+    ): void {
+        if ($person->id !== $this->requester->id) {
+            throw new OnlyTheRequesterEdits;
+        }
+
+        if ($this->status !== TravelOrderStatus::Requested) {
+            throw new TravelOrderIsNoLongerRequested;
+        }
+
+        self::guardDepartureAndReturn($departure, $return, $now);
+
+        $this->destination = $destination;
+        $this->departure = $departure;
+        $this->return = $return;
     }
 
     public function id(): TravelOrderId
@@ -88,5 +116,22 @@ final class TravelOrder
     public function status(): TravelOrderStatus
     {
         return $this->status;
+    }
+
+    /**
+     * Ida no futuro e Volta, quando houver, depois da Ida: vale na criação e na edição.
+     *
+     * @throws DepartureMustBeInTheFuture
+     * @throws ReturnMustBeAfterDeparture
+     */
+    private static function guardDepartureAndReturn(DepartureTime $departure, ?ReturnTime $return, DateTimeImmutable $now): void
+    {
+        if ($departure->value <= $now) {
+            throw new DepartureMustBeInTheFuture;
+        }
+
+        if ($return !== null && $return->value <= $departure->value) {
+            throw new ReturnMustBeAfterDeparture;
+        }
     }
 }

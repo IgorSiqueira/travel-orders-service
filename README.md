@@ -137,7 +137,7 @@ A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
 
 | Parâmetro | O que faz |
 |---|---|
-| `status` | Status do pedido (`requested`) |
+| `status` | Status do pedido: `requested`, `approved` ou `cancelled` |
 | `destination_id` | Código IBGE do Destino |
 | `destination` | Parte do nome do Destino, ignorando acentos e maiúsculas (`sao paulo` encontra São Paulo) |
 | `created_from` / `created_to` | Faixa da data de criação, com os limites incluídos |
@@ -160,6 +160,18 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 ```
 
 Os links de navegação mantêm os filtros da consulta. Valor inválido em qualquer parâmetro (status desconhecido, data sem fuso, data final de uma faixa antes da inicial, `per_page` acima de 100) responde 422, com o erro em cada campo.
+
+### Editar
+
+Enquanto o pedido está Solicitado, o próprio Solicitante altera Destino, Ida e Volta com `PATCH /api/v1/travel-orders/{id}`, enviando só o que muda. Campo ausente fica como está; `"return_at": null` remove a Volta e um `return_at` num pedido só de ida inclui a Volta:
+
+```bash
+curl -s -X PATCH http://localhost:8088/api/v1/travel-orders/$ID \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"destination_id":3304557,"return_at":null}'
+```
+
+A resposta é 200, com o pedido atualizado no mesmo formato. Valem as validações da criação, conferidas no pedido resultante: uma Ida que já passou precisa ser trocada por uma no futuro, e uma Ida nova precisa continuar antes da Volta atual. Pedido Aprovado ou Cancelado responde 409. Pedido de outra pessoa responde 404, também para o Administrador, que vê os pedidos alheios mas não os edita.
 
 ## Erros da API
 
