@@ -32,20 +32,34 @@ final class DestinationModel extends Model
 
     /**
      * Destinos cujo nome contém o texto, ignorando acentos e maiúsculas (pela collation da
-     * tabela), com os que começam com o texto primeiro. Os curingas do LIKE (`%` e `_`)
-     * digitados são tratados como texto comum.
+     * tabela), com os que começam com o texto primeiro.
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function searchByName(Builder $query, string $text): void
     {
-        $escapedText = addcslashes($text, '\\%_');
-
-        $query->where('name', 'like', '%'.$escapedText.'%')
-            ->orderByRaw('name like ? desc', [$escapedText.'%'])
+        $query->nameContains($text)
+            ->orderByRaw('name like ? desc', [self::escapeLike($text).'%'])
             ->orderBy('name')
             ->orderBy('state');
+    }
+
+    /**
+     * Destinos cujo nome contém o texto, ignorando acentos e maiúsculas (pela collation da
+     * tabela). Os curingas do LIKE (`%` e `_`) digitados são tratados como texto comum.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function nameContains(Builder $query, string $text): void
+    {
+        $query->where('name', 'like', '%'.self::escapeLike($text).'%');
+    }
+
+    private static function escapeLike(string $text): string
+    {
+        return addcslashes($text, '\\%_');
     }
 
     public function toView(): DestinationView

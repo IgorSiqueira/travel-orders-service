@@ -131,6 +131,36 @@ A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
 
 `GET /api/v1/travel-orders/{id}` devolve o pedido no mesmo formato. Um Solicitante que consulta o pedido de outra pessoa recebe 404, como se ele não existisse; o Administrador consulta qualquer pedido. Destino fora do Catálogo, Ida ausente ou que não está no futuro, Volta igual ou anterior à Ida e datas sem fuso respondem 422, com o erro em cada campo.
 
+### Listar
+
+`GET /api/v1/travel-orders` lista os pedidos que a Pessoa pode ver: o Solicitante só os próprios, o Administrador os de todos. Os filtros vão na query string, podem ser combinados e parâmetro vazio vale como não informado:
+
+| Parâmetro | O que faz |
+|---|---|
+| `status` | Status do pedido: `requested`, `approved` ou `cancelled` |
+| `destination_id` | Código IBGE do Destino |
+| `destination` | Parte do nome do Destino, ignorando acentos e maiúsculas (`sao paulo` encontra São Paulo) |
+| `created_from` / `created_to` | Faixa da data de criação, com os limites incluídos |
+| `travel_from` / `travel_to` | Faixa do período da viagem, com os limites incluídos: um pedido com Volta entra se a Ida for até a data final da faixa e a Volta a partir da data inicial; um pedido só de ida entra se a Ida estiver dentro da faixa |
+| `requester_id` | Solicitante (`sub` do Keycloak). Feito para o Administrador; para o Solicitante só restringe os próprios pedidos, nunca mostra os de outra pessoa |
+| `sort` | `created_at` (padrão, do mais recente para o mais antigo) ou `departure_at` (pela Ida, das próximas viagens para as mais distantes) |
+| `page` / `per_page` | Página e itens por página (padrão 15, máximo 100) |
+
+As datas seguem o formato da criação, ISO 8601 com fuso horário. Na query string o `+` de um fuso positivo precisa ir codificado como `%2B`; `Z` e fusos negativos podem ir como estão:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  'http://localhost:8088/api/v1/travel-orders?destination=sao%20paulo&travel_from=2027-03-01T00:00:00-03:00&travel_to=2027-03-31T23:59:59-03:00&sort=departure_at'
+```
+
+```json
+{"data":[{"id":"0b6c…","destination":{"id":3550308,"name":"São Paulo","state":"SP"}, …}],
+ "links":{"first":"…?page=1","last":"…?page=1","prev":null,"next":null},
+ "meta":{"current_page":1,"per_page":15,"total":1,"last_page":1}}
+```
+
+Os links de navegação mantêm os filtros da consulta. Valor inválido em qualquer parâmetro (status desconhecido, data sem fuso, data final de uma faixa antes da inicial, `per_page` acima de 100) responde 422, com o erro em cada campo.
+
 ### Editar
 
 Enquanto o pedido está Solicitado, o próprio Solicitante altera Destino, Ida e Volta com `PATCH /api/v1/travel-orders/{id}`, enviando só o que muda. Campo ausente fica como está; `"return_at": null` remove a Volta e um `return_at` num pedido só de ida inclui a Volta:
