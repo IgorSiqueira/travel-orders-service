@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	amqp "github.com/rabbitmq/amqp091-go"
+
 	"github.com/IgorSiqueira/travel-orders-service/services/notifications/internal/config"
 )
 
@@ -35,7 +37,9 @@ func TestDefaultsPointToTheDevelopmentCompose(t *testing.T) {
 
 func TestEnvironmentOverridesTheDefaults(t *testing.T) {
 	cfg, err := config.Load(env(map[string]string{
-		"RABBITMQ_URL":           "amqps://user:secret@broker.example.com:5671/vhost",
+		"RABBITMQ_URL":           "amqps://broker.example.com:5671/vhost",
+		"RABBITMQ_USER":          "notificacoes",
+		"RABBITMQ_PASSWORD":      "secret",
 		"NOTIFICATIONS_QUEUE":    "outra.fila",
 		"NOTIFICATIONS_PREFETCH": "3",
 		"HTTP_PORT":              "9000",
@@ -46,7 +50,7 @@ func TestEnvironmentOverridesTheDefaults(t *testing.T) {
 	}
 
 	want := config.Config{
-		RabbitMQURL: "amqps://user:secret@broker.example.com:5671/vhost",
+		RabbitMQURL: "amqps://notificacoes:secret@broker.example.com:5671/vhost",
 		Queue:       "outra.fila",
 		Prefetch:    3,
 		HTTPPort:    "9000",
@@ -74,8 +78,37 @@ func TestInvalidValuesAreRefusedNamingTheVariable(t *testing.T) {
 	}
 }
 
-func TestTheErrorNeverShowsThePasswordOfTheURL(t *testing.T) {
-	_, err := config.Load(env(map[string]string{"RABBITMQ_URL": "http://user:segredo@rabbitmq:5672"}))
+// Usuário e senha ficam fora da URL, em variáveis próprias, porque o compose não codifica
+// caracteres especiais: uma senha com @, /, # ou % quebraria a URL montada lá.
+func TestCredentialsWithSpecialCharactersAreEncodedIntoTheURL(t *testing.T) {
+	const user, password = "notifica@ções", "p@ss/w#rd%25 :?"
+	cfg, err := config.Load(env(map[string]string{"RABBITMQ_USER": user, "RABBITMQ_PASSWORD": password}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	uri, err := amqp.ParseURI(cfg.RabbitMQURL)
+	if err != nil {
+		t.Fatalf("a URL montada deveria ser válida: %v", err)
+	}
+	if uri.Username != user || uri.Password != password || uri.Host != "rabbitmq" || uri.Port != 5672 {
+		t.Errorf("URL montada errada: usuário %q, senha %q, host %q, porta %d", uri.Username, uri.Password, uri.Host, uri.Port)
+	}
+}
+
+func TestURLWithCredentialsIsRefusedWithoutShowingThePassword(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"RABBITMQ_URL": "amqp://user:segredo@rabbitmq:5672/"}))
+
+	if err == nil || !strings.Contains(err.Error(), "RABBITMQ_USER") {
+		t.Fatalf("esperava um erro mandando usar RABBITMQ_USER e RABBITMQ_PASSWORD; veio %v", err)
+	}
+	if strings.Contains(err.Error(), "segredo") {
+		t.Fatalf("o erro não pode mostrar a senha: %v", err)
+	}
+}
+
+func TestInvalidURLErrorNeverShowsThePassword(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"RABBITMQ_URL": "http://rabbitmq:5672", "RABBITMQ_PASSWORD": "segredo"}))
 	if err == nil || strings.Contains(err.Error(), "segredo") {
 		t.Fatalf("o erro não pode mostrar a senha: %v", err)
 	}

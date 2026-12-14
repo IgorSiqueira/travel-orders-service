@@ -233,7 +233,8 @@ Tudo por variáveis de ambiente do container (no compose, entre parênteses, a v
 
 | Variável | Padrão | O que é |
 |---|---|---|
-| `RABBITMQ_URL` (`RABBITMQ_USER` e `RABBITMQ_PASSWORD`) | `amqp://travel:travel@rabbitmq:5672/` | URL AMQP do RabbitMQ; a senha nunca vai para o log |
+| `RABBITMQ_URL` | `amqp://rabbitmq:5672/` | URL AMQP do RabbitMQ, sem usuário e senha |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `travel` / `travel` | Credenciais do RabbitMQ, à parte para senhas com `@`, `/`, `#` ou `%` funcionarem; a senha nunca vai para o log |
 | `NOTIFICATIONS_QUEUE` | `notifications.travel-order-decisions` | Fila consumida |
 | `NOTIFICATIONS_PREFETCH` | `10` | Mensagens entregues sem confirmação por vez |
 | `HTTP_PORT` | `8080` | Porta do `/health` dentro do container (no host, `NOTIFICATIONS_PORT`, padrão 8089) |

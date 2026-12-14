@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strconv"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -12,7 +13,8 @@ import (
 
 // Config é a configuração do serviço de Notificações.
 type Config struct {
-	// RabbitMQURL é a URL AMQP do RabbitMQ, com usuário e senha (RABBITMQ_URL).
+	// RabbitMQURL é a URL AMQP do RabbitMQ (RABBITMQ_URL, sem credenciais) com o usuário e a
+	// senha de RABBITMQ_USER e RABBITMQ_PASSWORD já codificados nela.
 	RabbitMQURL string
 	// Queue é a fila de Decisões consumida (NOTIFICATIONS_QUEUE). A topologia é declarada pelas
 	// definições do RabbitMQ, não por este serviço.
@@ -36,16 +38,20 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	cfg := Config{
-		RabbitMQURL: get("RABBITMQ_URL", "amqp://travel:travel@rabbitmq:5672/"),
-		Queue:       get("NOTIFICATIONS_QUEUE", "notifications.travel-order-decisions"),
-		HTTPPort:    get("HTTP_PORT", "8080"),
+		Queue:    get("NOTIFICATIONS_QUEUE", "notifications.travel-order-decisions"),
+		HTTPPort: get("HTTP_PORT", "8080"),
 	}
 	var problems []error
 
-	// O erro do parser repete a URL, com a senha; por isso a mensagem é própria.
-	if _, err := amqp.ParseURI(cfg.RabbitMQURL); err != nil {
-		problems = append(problems, errors.New("RABBITMQ_URL precisa ser uma URL amqp:// ou amqps://, como amqp://usuario:senha@rabbitmq:5672/"))
+	rabbitMQURL, err := withCredentials(
+		get("RABBITMQ_URL", "amqp://rabbitmq:5672/"),
+		get("RABBITMQ_USER", "travel"),
+		get("RABBITMQ_PASSWORD", "travel"),
+	)
+	if err != nil {
+		problems = append(problems, err)
 	}
+	cfg.RabbitMQURL = rabbitMQURL
 
 	prefetch, err := strconv.Atoi(get("NOTIFICATIONS_PREFETCH", "10"))
 	if err != nil || prefetch < 1 {
@@ -65,4 +71,22 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, errors.Join(problems...)
 	}
 	return cfg, nil
+}
+
+// withCredentials põe usuário e senha na URL, codificados. Eles ficam fora de RABBITMQ_URL porque
+// o compose não codifica caracteres especiais, e uma senha com @, /, # ou % quebraria a URL.
+// Os erros não repetem a URL nem o erro do parser, que poderiam mostrar a senha.
+func withCredentials(raw, user, password string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "amqp" && u.Scheme != "amqps") || u.Host == "" {
+		return "", errors.New("RABBITMQ_URL precisa ser uma URL amqp:// ou amqps:// sem credenciais, como amqp://rabbitmq:5672/")
+	}
+	if u.User != nil {
+		return "", errors.New("RABBITMQ_URL não pode trazer usuário e senha; use RABBITMQ_USER e RABBITMQ_PASSWORD")
+	}
+	u.User = url.UserPassword(user, password)
+	if _, err := amqp.ParseURI(u.String()); err != nil {
+		return "", errors.New("RABBITMQ_URL, RABBITMQ_USER ou RABBITMQ_PASSWORD não formam uma URL AMQP válida")
+	}
+	return u.String(), nil
 }
