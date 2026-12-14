@@ -29,7 +29,9 @@ info:
     - Produção: `https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token`
     - Local: `http://localhost:8180/realms/travel-orders/protocol/openid-connect/token`
 
-    O token de um ambiente não vale no outro.
+    O token de um ambiente não vale no outro: por isso há um esquema OAuth2 para cada um (`keycloak` para
+    produção e `keycloakLocal` para o local). A coleção pronta do Insomnia, em `docs/insomnia.yaml`, já
+    traz os dois ambientes com o endereço da API e do token de cada um.
 
     ## Datas
 
@@ -56,6 +58,7 @@ servers:
 
 security:
   - keycloak: []
+  - keycloakLocal: []
   - bearerAuth: []
 
 tags:
@@ -629,13 +632,21 @@ components:
     keycloak:
       type: oauth2
       description: |
-        Token pedido ao Keycloak de produção com usuário e senha (grant `password`), pelo client
-        `travel-orders-api`, público e sem segredo. Usuários: `administrador`, `solicitante1` e
-        `solicitante2`, com a senha igual ao usuário. No ambiente local o endereço do token é
-        `http://localhost:8180/realms/travel-orders/protocol/openid-connect/token`.
+        Produção: token pedido ao Keycloak de `travel-auth.wizardtech.com.br` com usuário e senha (grant
+        `password`), pelo client `travel-orders-api`, público e sem segredo. Usuários: `administrador`,
+        `solicitante1` e `solicitante2`, com a senha igual ao usuário. Vale só no servidor de produção.
       flows:
         password:
           tokenUrl: https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token
+          scopes: {}
+    keycloakLocal:
+      type: oauth2
+      description: |
+        Ambiente local: o mesmo fluxo, no Keycloak do `docker compose` (`localhost:8180`), com os mesmos
+        usuários e senhas. Vale só no servidor local.
+      flows:
+        password:
+          tokenUrl: http://localhost:8180/realms/travel-orders/protocol/openid-connect/token
           scopes: {}
     bearerAuth:
       type: http
