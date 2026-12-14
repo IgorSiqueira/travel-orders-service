@@ -131,6 +131,18 @@ A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
 
 `GET /api/v1/travel-orders/{id}` devolve o pedido no mesmo formato. Um Solicitante que consulta o pedido de outra pessoa recebe 404, como se ele não existisse; o Administrador consulta qualquer pedido. Destino fora do Catálogo, Ida ausente ou que não está no futuro, Volta igual ou anterior à Ida e datas sem fuso respondem 422, com o erro em cada campo.
 
+### Decisão
+
+O Administrador aprova ou cancela um pedido Solicitado com `POST /api/v1/travel-orders/{id}/approve` ou `POST /api/v1/travel-orders/{id}/cancel`, sem corpo. A resposta é 200 com o pedido no mesmo formato, já com o novo `status` (`approved` ou `cancelled`) e a `decision` preenchida (`decided_by` com `id` e `name`, e `decided_at`):
+
+```bash
+curl -s -X POST http://localhost:8088/api/v1/travel-orders/<id>/approve -H "Authorization: Bearer $(make -s token-admin)"
+```
+
+Quem não tem o papel `travel-admin` recebe 403, assim como o Administrador que tenta decidir sobre um pedido do qual é o Solicitante. Aprovado e Cancelado são finais: decidir sobre um pedido que não está mais Solicitado responde 409.
+
+Cada Decisão grava, na mesma transação, um evento `TravelOrderApproved` ou `TravelOrderCancelled` na tabela `outbox_events` ([ADR 0002](docs/adr/0002-notificacao-por-eventos-com-outbox.md)), pendente até o relay publicá-lo no RabbitMQ. O formato do evento é o contrato em [`contracts/events/`](contracts/events/).
+
 ## Erros da API
 
 Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), com `title` e `detail` em português.

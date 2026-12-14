@@ -3,19 +3,28 @@
 namespace TravelOrders\Domain\TravelOrder;
 
 use DateTimeImmutable;
+use LogicException;
 
 /**
  * Agregado Pedido de Viagem: concentra as regras do pedido, sem depender do Laravel (ADR 0001 do serviço).
  */
 final class TravelOrder
 {
+    /**
+     * Eventos de domínio gerados desde que o pedido foi carregado ou criado, ainda não entregues.
+     *
+     * @var list<TravelOrderDecided>
+     */
+    private array $events = [];
+
     private function __construct(
         private readonly TravelOrderId $id,
         private readonly Requester $requester,
         private readonly DestinationId $destination,
         private readonly DepartureTime $departure,
         private readonly ?ReturnTime $return,
-        private readonly TravelOrderStatus $status,
+        private TravelOrderStatus $status,
+        private ?Decision $decision = null,
     ) {}
 
     /**
@@ -56,8 +65,9 @@ final class TravelOrder
         DepartureTime $departure,
         ?ReturnTime $return,
         TravelOrderStatus $status,
+        ?Decision $decision = null,
     ): self {
-        return new self($id, $requester, $destination, $departure, $return, $status);
+        return new self($id, $requester, $destination, $departure, $return, $status, $decision);
     }
 
     public function id(): TravelOrderId
@@ -88,5 +98,78 @@ final class TravelOrder
     public function status(): TravelOrderStatus
     {
         return $this->status;
+    }
+
+    public function decision(): ?Decision
+    {
+        return $this->decision;
+    }
+
+    /**
+     * Decisão de aprovar o pedido, registrando quem decidiu e quando.
+     *
+     * @throws RequesterCannotDecide
+     * @throws TravelOrderIsNoLongerRequested
+     */
+    public function approve(Administrator $administrator, DateTimeImmutable $now): void
+    {
+        $this->decide(TravelOrderStatus::Approved, $administrator, $now);
+        $this->events[] = new TravelOrderApproved(...$this->decisionEventData());
+    }
+
+    /**
+     * Decisão de cancelar o pedido, registrando quem decidiu e quando.
+     *
+     * @throws RequesterCannotDecide
+     * @throws TravelOrderIsNoLongerRequested
+     */
+    public function cancel(Administrator $administrator, DateTimeImmutable $now): void
+    {
+        $this->decide(TravelOrderStatus::Cancelled, $administrator, $now);
+        $this->events[] = new TravelOrderCancelled(...$this->decisionEventData());
+    }
+
+    private function decide(TravelOrderStatus $status, Administrator $administrator, DateTimeImmutable $now): void
+    {
+        if ($administrator->id === $this->requester->id) {
+            throw new RequesterCannotDecide;
+        }
+
+        if ($this->status !== TravelOrderStatus::Requested) {
+            throw new TravelOrderIsNoLongerRequested($this->status);
+        }
+
+        $this->status = $status;
+        $this->decision = new Decision($administrator, $now);
+    }
+
+    /**
+     * O que o evento de Decisão carrega: o pedido, o Solicitante e a Decisão recém-tomada.
+     *
+     * @return array{travelOrderId: TravelOrderId, requester: Requester, destination: DestinationId, departure: DepartureTime, return: ?ReturnTime, decision: Decision}
+     */
+    private function decisionEventData(): array
+    {
+        return [
+            'travelOrderId' => $this->id,
+            'requester' => $this->requester,
+            'destination' => $this->destination,
+            'departure' => $this->departure,
+            'return' => $this->return,
+            'decision' => $this->decision ?? throw new LogicException('Evento de Decisão sem Decisão.'),
+        ];
+    }
+
+    /**
+     * Entrega os eventos de domínio gerados até aqui, uma única vez, para serem gravados no outbox.
+     *
+     * @return list<TravelOrderDecided>
+     */
+    public function releaseEvents(): array
+    {
+        $events = $this->events;
+        $this->events = [];
+
+        return $events;
     }
 }

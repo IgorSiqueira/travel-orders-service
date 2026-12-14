@@ -6,6 +6,7 @@ use Database\Seeders\DestinationCatalogSeeder;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use TravelOrders\Domain\TravelOrder\Administrator;
 use TravelOrders\Domain\TravelOrder\DepartureTime;
 use TravelOrders\Domain\TravelOrder\DestinationId;
 use TravelOrders\Domain\TravelOrder\Requester;
@@ -47,6 +48,18 @@ class TravelOrderRepositoryTest extends TestCase
         $this->travelOrders->save($travelOrder);
 
         $this->assertNull($this->travelOrders->find($travelOrder->id())?->return());
+    }
+
+    public function test_decided_travel_order_is_loaded_back_with_its_decision(): void
+    {
+        $travelOrder = $this->requestTravelOrder(return: null);
+        $this->travelOrders->save($travelOrder);
+        $travelOrder->approve(Administrator::reconstitute('a1b2c3d4-0000-4000-8000-0000000000ad', 'Ana Lima'), new DateTimeImmutable('2027-03-11T08:15:00Z'));
+        $travelOrder->releaseEvents();
+
+        $this->travelOrders->save($travelOrder);
+
+        $this->assertEquals($travelOrder, $this->travelOrders->find($travelOrder->id()));
     }
 
     public function test_travel_order_that_was_never_saved_is_not_found(): void
