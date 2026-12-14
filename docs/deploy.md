@@ -38,9 +38,24 @@ Ficam só na rede interna do compose: `travel-orders-app` (php-fpm), `travel-ord
 
 ## Variáveis de ambiente
 
+### Senhas públicas da demonstração
+
+A demonstração é pública: as senhas que as pessoas digitam têm padrão fixo no compose e estão no [README](../README.md#demonstração-online). Para trocar alguma, defina a variável em **Environment Variables** e faça um novo deploy, lembrando quando a troca vale.
+
+| Variável | Padrão | Para quê | Quando uma troca vale |
+|---|---|---|---|
+| `TRAVEL_ADMIN_PASSWORD` | `administrador` | Senha de `administrador` (Ana Lima, Administradora) no realm | Só na primeira importação do realm; depois, pelo console |
+| `TRAVEL_REQUESTER1_PASSWORD` | `solicitante1` | Senha de `solicitante1` (Bruno Costa) | Idem |
+| `TRAVEL_REQUESTER2_PASSWORD` | `solicitante2` | Senha de `solicitante2` (Carla Dias) | Idem |
+| `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Senha do administrador do console do Keycloak (usuário `KEYCLOAK_ADMIN_USERNAME`) | Só na primeira subida; depois, pelo próprio console |
+| `RABBITMQ_ADMIN_PASSWORD` | `admin` | Senha do administrador do RabbitMQ (painel) | Na próxima subida do RabbitMQ |
+| `DOZZLE_PASSWORD` | `admin` | Senha do login do Dozzle | Na próxima subida do Dozzle |
+
+Com essas senhas, qualquer pessoa pode mudar o realm (inclusive a senha dos usuários, pelo console de conta ou pelo de administração), as filas e os usuários do RabbitMQ. Se alguém estragar a demonstração, veja [Restaurar a demonstração](#restaurar-a-demonstração).
+
 ### Segredos: gerados pelo Coolify
 
-Nenhum segredo fica no repositório. O compose cita os segredos como variáveis mágicas do Coolify, `${SERVICE_PASSWORD_<NOME>}`: no primeiro deploy, o Coolify gera cada uma (32 letras e números), guarda nas variáveis de ambiente do recurso e reaproveita o mesmo valor em todo serviço que a cita e nos deploys seguintes. Não é preciso cadastrar nada; para saber uma senha, abra **Environment Variables** do recurso.
+As senhas que ninguém digita ficam fora do repositório. O compose cita esses segredos como variáveis mágicas do Coolify, `${SERVICE_PASSWORD_<NOME>}`: no primeiro deploy, o Coolify gera cada uma (32 letras e números), guarda nas variáveis de ambiente do recurso e reaproveita o mesmo valor em todo serviço que a cita e nos deploys seguintes. Não é preciso cadastrar nada; para saber uma senha, abra **Environment Variables** do recurso.
 
 | Variável | Para quê | Quando uma troca vale |
 |---|---|---|
@@ -48,14 +63,8 @@ Nenhum segredo fica no repositório. O compose cita os segredos como variáveis 
 | `SERVICE_PASSWORD_MYSQL` | Senha do usuário `travel_orders` do MySQL, usada pela API e pelo relay | Só na criação do volume do MySQL (veja abaixo) |
 | `SERVICE_PASSWORD_MYSQLROOT` | Senha do `root` do MySQL (nenhum serviço usa) | Só na criação do volume do MySQL |
 | `SERVICE_PASSWORD_KEYCLOAKDB` | Senha do PostgreSQL do Keycloak | Só na criação do volume do PostgreSQL |
-| `SERVICE_PASSWORD_KEYCLOAKADMIN` | Senha do administrador do console do Keycloak (usuário `KEYCLOAK_ADMIN_USERNAME`) | Só na primeira subida; depois, troque pelo próprio console |
-| `SERVICE_PASSWORD_TRAVELADMIN` | Senha de `administrador` (Ana Lima, Administradora) no realm | Só na primeira importação do realm; depois, pelo console |
-| `SERVICE_PASSWORD_TRAVELREQUESTER1` | Senha de `solicitante1` (Bruno Costa) | Idem |
-| `SERVICE_PASSWORD_TRAVELREQUESTER2` | Senha de `solicitante2` (Carla Dias) | Idem |
-| `SERVICE_PASSWORD_RABBITMQADMIN` | Senha do administrador do RabbitMQ (painel) | Na próxima subida do RabbitMQ |
 | `SERVICE_PASSWORD_RABBITMQRELAY` | Senha do usuário do relay no RabbitMQ | Na próxima subida do RabbitMQ e do relay |
 | `SERVICE_PASSWORD_RABBITMQNOTIFICATIONS` | Senha do usuário das Notificações no RabbitMQ | Na próxima subida do RabbitMQ e das Notificações |
-| `SERVICE_PASSWORD_DOZZLE` | Senha do login do Dozzle | Na próxima subida do Dozzle |
 
 Para definir um valor próprio em vez do gerado, edite a variável em **Environment Variables** e faça um novo deploy. Gere senhas só com letras e números (o realm do Keycloak recebe as senhas dentro de um JSON), por exemplo com:
 
@@ -114,7 +123,7 @@ Em produção o token de acesso vale **15 minutos**; no desenvolvimento continua
    - Sem o app: em **Webhooks**, preencha um **Webhook secret** longo e salve; copie a URL **GitHub** em **Manual Git webhooks**. No GitHub, **Settings > Webhooks > Add webhook**: **Payload URL** = a URL copiada, **Content type** = `application/json`, **Secret** = o mesmo valor, evento **Just the push event**.
 5. **Build arguments:** em **Advanced > Build & deploy**, **Build arguments** = **Managed manually in Dockerfile**. No padrão (**Inject build args automatically**) o Coolify acrescenta aos Dockerfiles um `ARG` para cada variável de ambiente, senhas incluídas, e elas podem ficar no histórico das imagens (`docker history`). Nenhuma imagem deste repositório precisa de build arg.
 6. **Deploy.** O primeiro leva alguns minutos (build das imagens; o Keycloak sozinho leva perto de um minuto para ficar saudável). Acompanhe em **Deployment Logs** e confira que todos os serviços ficam `healthy`.
-7. **Senhas:** em **Environment Variables**, anote as geradas que as pessoas usam: `SERVICE_PASSWORD_TRAVELADMIN`, `SERVICE_PASSWORD_TRAVELREQUESTER1`, `SERVICE_PASSWORD_TRAVELREQUESTER2` (usuários de teste do realm), `SERVICE_PASSWORD_KEYCLOAKADMIN` (console do Keycloak), `SERVICE_PASSWORD_RABBITMQADMIN` (painel do RabbitMQ) e `SERVICE_PASSWORD_DOZZLE` (Dozzle).
+7. **Senhas:** as que as pessoas usam são as públicas da demonstração (veja [Senhas públicas da demonstração](#senhas-públicas-da-demonstração)); as geradas ficam em **Environment Variables** e ninguém precisa delas no dia a dia.
 
 ## Passos no túnel da Cloudflare
 
@@ -142,14 +151,14 @@ curl -s https://travel-notifications.wizardtech.com.br/health
 # Sem token, 401
 curl -s -o /dev/null -w '%{http_code}\n' https://travel-api.wizardtech.com.br/api/v1/travel-orders
 
-# Token de um Solicitante e do Administrador (senhas em Environment Variables, no Coolify)
+# Token de um Solicitante e do Administrador (senhas públicas da demonstração)
 token() {
   curl -s https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token \
     -d grant_type=password -d client_id=travel-orders-api -d username="$1" --data-urlencode password="$2" \
     | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
 }
-SOLICITANTE=$(token solicitante1 '<SERVICE_PASSWORD_TRAVELREQUESTER1>')
-ADMIN=$(token administrador '<SERVICE_PASSWORD_TRAVELADMIN>')
+SOLICITANTE=$(token solicitante1 solicitante1)
+ADMIN=$(token administrador administrador)
 
 # Criar um pedido e aprovar
 ID=$(curl -s -X POST https://travel-api.wizardtech.com.br/api/v1/travel-orders \
@@ -182,7 +191,14 @@ O Keycloak continua emitindo tokens com o `iss` `https://travel-auth.wizardtech.
 
 ## Pontos de atenção
 
-- **Console do Keycloak exposto:** `travel-auth` publica o Keycloak inteiro, inclusive `/admin`, protegido pela senha do administrador. Para uma demonstração isso basta; num ambiente real, o `/admin` ficaria fora do túnel.
+- **Tudo público:** `travel-auth` publica o Keycloak inteiro, inclusive `/admin`, e a senha do administrador está no README, assim como a do painel do RabbitMQ e a do Dozzle. É uma escolha da demonstração; num ambiente real, o `/admin` e o painel ficariam fora do túnel, e as senhas seriam segredo. O Dozzle, mesmo com a senha pública, só lê logs: sem `DOZZLE_ENABLE_ACTIONS` nem `DOZZLE_ENABLE_SHELL`, não para nem reinicia containers e não abre terminal, e o filtro mostra só os containers deste compose.
 - **Cabeçalhos do proxy:** o Traefik do Coolify, na configuração padrão, não confia nos `X-Forwarded-*` que recebe do túnel e os reescreve com o que ele mesmo vê (HTTP). Nada aqui depende do esquema original: o Keycloak tem a URL pública fixada e a API usa `APP_URL` nos links.
 - **Filtro do Dozzle:** se o Dozzle não mostrar nenhum container, confira em `docker inspect` se os containers ficaram com o rótulo `travel-orders.logs=true`; sem ele, troque o `DOZZLE_FILTER` por um rótulo que o Coolify põe nos containers do recurso (`coolify.applicationId=<id>`).
 - **Dados:** os volumes `mysql-data`, `keycloak-db-data` e `rabbitmq-data` guardam os pedidos, o realm e as mensagens. Apagar o recurso no Coolify com os volumes apaga tudo.
+
+## Restaurar a demonstração
+
+Com as senhas de administrador públicas, alguém pode mudar o realm, as filas ou os usuários. Para voltar ao estado do repositório:
+
+- **Keycloak (realm e usuários):** no Coolify, pare o recurso, apague o volume `keycloak-db-data` em **Persistent Storage** e faça um novo deploy. O realm é importado de novo, com as senhas públicas, e o administrador do console é recriado. Os Pedidos de Viagem no MySQL continuam, mas os ids dos usuários mudam, então os pedidos antigos deixam de aparecer para quem os criou (o Administrador continua vendo todos).
+- **RabbitMQ:** um novo deploy reaplica os usuários, as permissões, a exchange e as filas do arquivo de definições. O que alguém tiver criado a mais continua lá até ser apagado pelo painel; para zerar, apague o volume `rabbitmq-data`, perdendo as mensagens que ainda não foram consumidas.
