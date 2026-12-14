@@ -7,6 +7,8 @@ Microsserviços para gerenciar pedidos de viagem corporativa: o Solicitante pede
 
 O vocabulário do domínio está no [mapa de contextos](CONTEXT-MAP.md) e as decisões de arquitetura em [`docs/adr/`](docs/adr/) e em [`services/travel-orders/docs/adr/`](services/travel-orders/docs/adr/).
 
+Em produção a demonstração roda no Coolify, atrás do túnel da Cloudflare, nos subdomínios `travel-*.wizardtech.com.br`; o compose de produção, as variáveis de ambiente e o roteiro de deploy estão em [`docs/deploy.md`](docs/deploy.md).
+
 ## Requisitos
 
 Só o Docker (com Docker Compose). PHP, Composer, Go, MySQL, Keycloak e RabbitMQ rodam dentro dos containers.
@@ -207,7 +209,7 @@ O RabbitMQ 4.3 roda numa imagem própria ([`docker/rabbitmq/`](docker/rabbitmq/)
 | Fila `notifications.travel-order-decisions` | classic, durável, ligada a `travel_order.approved` e `travel_order.cancelled`, com deduplicação (`x-message-deduplication`) e dead-letter para `notifications.dlq` pela exchange padrão. É classic porque o plugin não deduplica filas quorum |
 | Fila `notifications.dlq` | classic, durável: mensagens que as Notificações não conseguem interpretar e repetições descartadas pela deduplicação |
 
-O usuário dos serviços vem das variáveis `RABBITMQ_USER` e `RABBITMQ_PASSWORD` (padrão `travel` / `travel`), acrescentado ao arquivo de definições a cada subida do container, com a senha guardada como hash, porque o RabbitMQ não cria o usuário padrão quando importa definições. Trocar a senha vale na próxima subida do RabbitMQ (`docker compose up -d`), sem perder as mensagens; o relay lê as mesmas variáveis, à parte da URL (`RABBITMQ_URL`), então a senha pode ter qualquer caractere. O nome do usuário aceita letras, números, ponto, hífen e sublinhado.
+O usuário dos serviços vem das variáveis `RABBITMQ_USER` e `RABBITMQ_PASSWORD` (padrão `travel` / `travel`), acrescentado ao arquivo de definições a cada subida do container, com a senha guardada como hash, porque o RabbitMQ não cria o usuário padrão quando importa definições. Em produção, o relay e as Notificações têm cada um o próprio usuário, só com a permissão de que precisam (`RABBITMQ_PUBLISHER_USER` e `RABBITMQ_CONSUMER_USER`; veja [`docs/deploy.md`](docs/deploy.md)). Trocar a senha vale na próxima subida do RabbitMQ (`docker compose up -d`), sem perder as mensagens; o relay lê as mesmas variáveis, à parte da URL (`RABBITMQ_URL`), então a senha pode ter qualquer caractere. O nome do usuário aceita letras, números, ponto, hífen e sublinhado.
 
 O relay roda o código montado do host: depois de mudar o código dele, reinicie com `docker compose restart travel-orders-relay`. Os logs (JSON) mostram cada evento publicado ou pendente: `docker compose logs -f travel-orders-relay`.
 
@@ -282,4 +284,4 @@ Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-edi
 
 ## CI
 
-O GitHub Actions roda, em cada pull request e em cada push na `main`, dois jobs: Pint, PHPStan, Deptrac e PHPUnit em Pedidos de Viagem, e golangci-lint e `go test` nas Notificações. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, e os das Notificações tratam as mensagens sem RabbitMQ; nenhum dos dois precisa do RabbitMQ no CI.
+O GitHub Actions roda, em cada pull request e em cada push na `main`, três jobs: Pint, PHPStan, Deptrac e PHPUnit em Pedidos de Viagem; golangci-lint e `go test` nas Notificações; e a validação do `docker-compose.prod.yml` com o build de todas as imagens de produção. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, e os das Notificações tratam as mensagens sem RabbitMQ; nenhum dos dois precisa do RabbitMQ no CI.

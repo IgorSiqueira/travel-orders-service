@@ -3,7 +3,7 @@
   "displayName": "Pedidos de Viagem Corporativa",
   "enabled": true,
   "sslRequired": "external",
-  "accessTokenLifespan": 3600,
+  "accessTokenLifespan": "${TRAVEL_ACCESS_TOKEN_LIFESPAN:3600}",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use TravelOrders\Application\Clock;
 use TravelOrders\Application\DestinationCatalog\DestinationCatalogQuery;
@@ -49,6 +50,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Em produção o HTTPS termina no túnel da Cloudflare e a API recebe HTTP (ADR 0005), sem
+        // cabeçalho confiável que diga o esquema original: os links que ela devolve (Location e
+        // paginação) partem da URL pública configurada em APP_URL, não da requisição.
+        if ($this->app->isProduction()) {
+            $publicUrl = rtrim((string) config('app.url'), '/');
+            URL::forceRootUrl($publicUrl);
+
+            $scheme = parse_url($publicUrl, PHP_URL_SCHEME);
+            if (is_string($scheme)) {
+                URL::forceScheme($scheme);
+            }
+        }
     }
 }

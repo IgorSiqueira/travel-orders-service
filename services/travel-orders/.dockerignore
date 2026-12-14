@@ -1,0 +1,31 @@
+# Só o que a imagem de produção precisa: o código da aplicação. Em desenvolvimento o código vem
+# montado do host, então nada daqui afeta a imagem de dev.
+.env
+.env.*
+!.env.example
+.git
+.dockerignore
+.editorconfig
+.gitattributes
+Dockerfile
+CONTEXT.md
+docs
+.idea
+.vscode
+.phpunit.cache
+.phpunit.result.cache
+.deptrac.cache
+node_modules
+vendor
+tests
+phpunit.xml
+phpstan.neon
+deptrac.yaml
+pint.json
+bootstrap/cache/*.php
+storage/logs/*
+!storage/logs/.gitignore
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*
