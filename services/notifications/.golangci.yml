@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  # Os padrões (errcheck, govet, ineffassign, staticcheck, unused) e mais estes.
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - gosec
+    - noctx
+    - sloglint
+    - usestdlibvars
+  settings:
+    sloglint:
+      # Atributos sempre tipados (slog.String, slog.Int...), nunca pares soltos de chave e valor.
+      attr-only: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Nos testes, URLs com senha de exemplo e o caminho do contrato vindo de CONTRACTS_PATH são esperados.
+      - path: _test\.go
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/IgorSiqueira/travel-orders-service

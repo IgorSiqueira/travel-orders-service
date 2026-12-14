@@ -3,7 +3,7 @@
 COMPOSE := docker compose
 APP := $(COMPOSE) exec travel-orders-app
 
-.PHONY: up down logs shell test lint fix stan deptrac qa token-admin token-solicitante
+.PHONY: up down logs shell test lint fix stan deptrac qa token-admin token-solicitante go-test go-lint
 
 # Usuários de teste do realm importado no Keycloak (docker/keycloak/travel-orders-realm.json).
 # Lê o mesmo .env da raiz que o docker compose lê, para as senhas trocadas valerem também aqui.
@@ -44,10 +44,24 @@ stan: ## Roda a análise estática do PHPStan
 deptrac: ## Verifica as regras de dependência entre camadas
 	$(APP) vendor/bin/deptrac analyse
 
-qa: lint stan deptrac test ## Roda todas as verificações do CI
+qa: lint stan deptrac test go-lint go-test ## Roda todas as verificações do CI
 
 token-admin: ## Imprime um token de acesso do Administrador de teste
 	@$(TOKEN) administrador '$(TRAVEL_ADMIN_PASSWORD)'
 
 token-solicitante: ## Imprime um token de acesso de Solicitante (SOLICITANTE=solicitante2 para o outro)
 	@$(TOKEN) '$(SOLICITANTE)' '$(SOLICITANTE_PASSWORD)'
+
+# Notificações (Go): rodam em containers descartáveis, porque a máquina não precisa ter Go.
+# O repositório inteiro é montado porque o teste de contrato lê o schema de contracts/.
+GO_IMAGE := golang:1.27
+# Mesma versão do job das Notificações em .github/workflows/ci.yml; troque nos dois lugares.
+GOLANGCI_LINT_IMAGE := golangci/golangci-lint:v2.16.0
+GO_RUN := docker run --rm -v "$(CURDIR)":/repo -v travel-orders-service-go-mod:/go/pkg/mod \
+	-v travel-orders-service-go-cache:/root/.cache -w /repo/services/notifications
+
+go-test: ## Roda os testes das Notificações (Go)
+	$(GO_RUN) $(GO_IMAGE) go test -race ./...
+
+go-lint: ## Roda o golangci-lint nas Notificações (Go)
+	$(GO_RUN) $(GOLANGCI_LINT_IMAGE) golangci-lint run ./...

@@ -101,6 +101,25 @@ services:
       timeout: 5s
       retries: 30
 
+  # Notificações (Go): consome as Decisões da fila notifications.travel-order-decisions e registra
+  # cada Notificação no log (`docker compose logs -f notifications`). A fila, a exchange e a de
+  # mensagens mortas vêm das definições do RabbitMQ; o serviço não declara nada.
+  notifications:
+    build:
+      context: ./services/notifications
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-travel}:${RABBITMQ_PASSWORD:-travel}@rabbitmq:5672/
+      NOTIFICATIONS_QUEUE: ${NOTIFICATIONS_QUEUE:-notifications.travel-order-decisions}
+      NOTIFICATIONS_PREFETCH: ${NOTIFICATIONS_PREFETCH:-10}
+      LOG_LEVEL: ${NOTIFICATIONS_LOG_LEVEL:-info}
+    ports:
+      - "${NOTIFICATIONS_PORT:-8089}:8080"
+    depends_on:
+      # Na subida espera o RabbitMQ ficar saudável; se a conexão cair depois, o serviço reconecta
+      # sozinho, com espera crescente, e o /health responde 503 até voltar a consumir a fila.
+      rabbitmq:
+        condition: service_healthy
+
 volumes:
   mysql-data:
   keycloak-db-data:
