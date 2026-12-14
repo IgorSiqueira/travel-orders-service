@@ -66,3 +66,28 @@ jobs:
 
       - name: PHPUnit
         run: php artisan test
+
+  notifications:
+    name: Notificações (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/notifications
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/notifications/go.mod
+          cache-dependency-path: services/notifications/go.sum
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          # Mesma versão do GOLANGCI_LINT_IMAGE do Makefile.
+          version: v2.16.0
+          working-directory: services/notifications
+
+      - name: go test
+        run: go test -race ./...

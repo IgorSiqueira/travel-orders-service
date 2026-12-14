@@ -3,13 +3,13 @@
 Microsserviços para gerenciar pedidos de viagem corporativa: o Solicitante pede, o Administrador aprova ou cancela e o Solicitante é notificado.
 
 - **Pedidos de Viagem** (`services/travel-orders`): API REST em Laravel 13 (PHP 8.4) com MySQL 8.4, protegida por tokens do Keycloak 26.
-- **Notificações** (`services/notifications`): serviço em Go que consome os eventos de Decisão (em construção).
+- **Notificações** (`services/notifications`): serviço em Go 1.27 que consome os eventos de Decisão do RabbitMQ e registra a Notificação ao Solicitante (envio simulado, no log).
 
 O vocabulário do domínio está no [mapa de contextos](CONTEXT-MAP.md) e as decisões de arquitetura em [`docs/adr/`](docs/adr/) e em [`services/travel-orders/docs/adr/`](services/travel-orders/docs/adr/).
 
 ## Requisitos
 
-Só o Docker (com Docker Compose). PHP, Composer, MySQL, Keycloak e RabbitMQ rodam dentro dos containers.
+Só o Docker (com Docker Compose). PHP, Composer, Go, MySQL, Keycloak e RabbitMQ rodam dentro dos containers.
 
 ## Como rodar
 
@@ -31,8 +31,9 @@ Com tudo no ar:
 | Keycloak (console de administração: `admin` / `admin`) | http://localhost:8180 |
 | Painel do RabbitMQ (`travel` / `travel`) | http://localhost:15672 |
 | RabbitMQ (AMQP) | `localhost:5672` |
+| Health check das Notificações | http://localhost:8089/health |
 
-As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT`, `KEYCLOAK_PORT`, `RABBITMQ_PORT` e `RABBITMQ_MANAGEMENT_PORT`.
+As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT`, `KEYCLOAK_PORT`, `RABBITMQ_PORT`, `RABBITMQ_MANAGEMENT_PORT` e `NOTIFICATIONS_PORT`.
 
 ## Atalhos
 
@@ -46,6 +47,8 @@ As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT`
 | `make lint` / `make fix` | Verifica / corrige a formatação com o Pint |
 | `make stan` | Roda o PHPStan (nível 8, com Larastan) |
 | `make deptrac` | Verifica as regras de dependência entre as camadas do DDD |
+| `make go-test` | Roda os testes das Notificações (Go), num container descartável |
+| `make go-lint` | Roda o golangci-lint nas Notificações |
 | `make qa` | Roda tudo o que o CI roda |
 | `make token-admin` | Imprime um token de acesso do Administrador de teste |
 | `make token-solicitante` | Imprime um token de acesso de Solicitante (`SOLICITANTE=solicitante2` para o outro) |
@@ -212,10 +215,66 @@ O relay roda o código montado do host: depois de mudar o código dele, reinicie
 
 1. Aprove ou cancele um pedido (veja [Decisão](#decisão)).
 2. Abra o painel em http://localhost:15672 e entre com `travel` / `travel`.
-3. Em **Queues and Streams**, a fila `notifications.travel-order-decisions` mostra a mensagem em **Ready** (enquanto ninguém a consome).
+3. Em **Queues and Streams**, a fila `notifications.travel-order-decisions` mostra a mensagem em **Ready** (enquanto ninguém a consome). Com as [Notificações](#notificações) no ar, a mensagem é consumida na hora; para vê-la parada na fila, pare antes o consumidor com `docker compose stop notifications` e suba de novo com `docker compose start notifications`.
 4. Clique na fila, abra a seção **Get messages**, escolha **Ack Mode: Nack message requeue true** e clique em **Get Message(s)**: aparecem a routing key, as propriedades (`message_id`, `type`, `x-deduplication-header`) e o evento em JSON, e a mensagem volta para a fila.
 
 Para ver o relay segurando os eventos com o RabbitMQ fora do ar: `docker compose stop rabbitmq`, aprove um pedido, acompanhe as novas tentativas em `docker compose logs -f travel-orders-relay` e suba de novo com `docker compose start rabbitmq`; a mensagem chega à fila logo depois.
+
+## Notificações
+
+O serviço de Notificações ([ADR 0004](docs/adr/0004-notificacoes-em-go.md)) consome a fila `notifications.travel-order-decisions`, ligada à exchange `travel-orders` pelas routing keys `travel_order.approved` e `travel_order.cancelled`. Para cada Decisão, registra no log a Notificação ao Destinatário, o Solicitante do pedido; por enquanto o envio é simulado e nada sai por e-mail. A fila, a exchange e a fila de mensagens mortas são declaradas pelas definições do RabbitMQ, não pelo serviço.
+
+### Ver a Notificação no log após uma Decisão
+
+Com tudo no ar, crie um pedido como Solicitante e aprove como Administrador:
+
+```bash
+ID=$(curl -s -X POST http://localhost:8088/api/v1/travel-orders \
+  -H "Authorization: Bearer $(make -s token-solicitante)" -H 'Content-Type: application/json' \
+  -d '{"destination_id":3550308,"departure_at":"2027-03-15T09:30:00-03:00","return_at":"2027-03-20T18:00:00-03:00"}' \
+  | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+curl -s -X POST http://localhost:8088/api/v1/travel-orders/$ID/approve -H "Authorization: Bearer $(make -s token-admin)"
+docker compose logs -f notifications
+```
+
+Assim que o relay publica o evento, aparece uma linha JSON como esta (quebrada aqui para leitura):
+
+```json
+{"time":"…","level":"INFO","msg":"Notificação registrada (envio simulado)","service":"notifications",
+ "event_id":"0b6f3a52-…","event_type":"TravelOrderApproved","decision":"approved","travel_order_id":"5f0c6b1e-…",
+ "destination":{"id":3550308,"name":"São Paulo","state":"SP"},
+ "departure_at":"2027-03-15T12:30:00Z","return_at":"2027-03-20T21:00:00Z",
+ "recipient":{"name":"Bruno Costa","email":"bruno.costa@example.com"},
+ "text":"Bruno Costa, seu Pedido de Viagem para São Paulo - SP (Ida em 15/03/2027 12:30 UTC, Volta em 20/03/2027 21:00 UTC) foi Aprovado."}
+```
+
+No pedido só de ida, `return_at` vem `null`; num cancelamento, `event_type` é `TravelOrderCancelled` e `decision` é `cancelled`. Para ver só as Notificações: `docker compose logs notifications | grep 'Notificação registrada'`.
+
+### Como o serviço se comporta
+
+- A mensagem só é confirmada (`ack`) depois que a Notificação está no log. Se o serviço cair no meio, o RabbitMQ entrega a mensagem de novo.
+- Mensagem que não segue o [contrato do evento](contracts/events/) (JSON inválido, tipo desconhecido, campos faltando ou fora do formato) é rejeitada sem reenfileirar e vai para a fila `notifications.dlq`, com uma linha `WARN` no log dizendo o motivo. Campos a mais, que o schema não prevê, são ignorados, para um campo novo em Pedidos de Viagem não mandar Decisões válidas para a fila de mensagens mortas. Na `notifications.dlq` essas mensagens aparecem com o cabeçalho `x-first-death-reason` igual a `rejected`; as que vêm com `maxlen` são repetições do mesmo evento descartadas pela deduplicação do RabbitMQ antes de chegar ao serviço.
+- O serviço não deduplica: a entrega única é garantida pelo relay e pelo plugin de deduplicação do RabbitMQ ([ADR 0002](docs/adr/0002-notificacao-por-eventos-com-outbox.md)).
+- O RabbitMQ entrega no máximo `NOTIFICATIONS_PREFETCH` mensagens sem confirmação por vez, e o serviço as trata uma a uma.
+- Se a conexão cai, ou o RabbitMQ ainda não subiu, o serviço tenta de novo sozinho, esperando 1 s, 2 s, 4 s e assim por diante, até no máximo 30 s entre as tentativas.
+- `GET /health` responde 200 (`{"status":"ok","rabbitmq":"connected"}`) só enquanto está conectado e consumindo a fila; sem isso, 503. A imagem final é `distroless`, sem shell nem `curl`: o health check do container é o próprio binário (`/notifications healthcheck`).
+
+### Configuração
+
+Tudo por variáveis de ambiente do container (no compose, entre parênteses, a variável do `.env` que as define):
+
+| Variável | Padrão | O que é |
+|---|---|---|
+| `RABBITMQ_URL` | `amqp://rabbitmq:5672/` | URL AMQP do RabbitMQ, sem usuário e senha |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `travel` / `travel` | Credenciais do RabbitMQ, à parte para senhas com `@`, `/`, `#` ou `%` funcionarem; a senha nunca vai para o log |
+| `NOTIFICATIONS_QUEUE` | `notifications.travel-order-decisions` | Fila consumida |
+| `NOTIFICATIONS_PREFETCH` | `10` | Mensagens entregues sem confirmação por vez |
+| `HTTP_PORT` | `8080` | Porta do `/health` dentro do container (no host, `NOTIFICATIONS_PORT`, padrão 8089) |
+| `LOG_LEVEL` (`NOTIFICATIONS_LOG_LEVEL`) | `info` | `debug`, `info`, `warn` ou `error` |
+
+### Testes
+
+`make go-test` roda os testes sem RabbitMQ no ar: o tratamento das mensagens (bytes de entrada; saem o `ack` ou a rejeição e a linha de log) e o contrato, que confere que o serviço aceita os exemplos válidos do JSON Schema em `contracts/events` e rejeita eventos que o próprio schema recusa. `make go-lint` roda o golangci-lint.
 
 ## Erros da API
 
@@ -223,4 +282,4 @@ Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-edi
 
 ## CI
 
-O GitHub Actions roda Pint, PHPStan, Deptrac e PHPUnit em cada pull request e em cada push na `main`. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, que não roda no CI.
+O GitHub Actions roda, em cada pull request e em cada push na `main`, dois jobs: Pint, PHPStan, Deptrac e PHPUnit em Pedidos de Viagem, e golangci-lint e `go test` nas Notificações. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, e os das Notificações tratam as mensagens sem RabbitMQ; nenhum dos dois precisa do RabbitMQ no CI.
