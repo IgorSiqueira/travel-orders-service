@@ -131,7 +131,7 @@ A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
 
 `GET /api/v1/travel-orders/{id}` devolve o pedido no mesmo formato. Um Solicitante que consulta o pedido de outra pessoa recebe 404, como se ele não existisse; o Administrador consulta qualquer pedido. Destino fora do Catálogo, Ida ausente ou que não está no futuro, Volta igual ou anterior à Ida e datas sem fuso respondem 422, com o erro em cada campo.
 
-### Listar Pedidos de Viagem
+### Listar
 
 `GET /api/v1/travel-orders` lista os pedidos que a Pessoa pode ver: o Solicitante só os próprios, o Administrador os de todos. Os filtros vão na query string, podem ser combinados e parâmetro vazio vale como não informado:
 

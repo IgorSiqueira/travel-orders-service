@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use Database\Seeders\DestinationCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,6 +55,40 @@ class ListTravelOrdersTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('data', [])
             ->assertJsonPath('meta', ['current_page' => 1, 'per_page' => 15, 'total' => 0, 'last_page' => 1]);
+    }
+
+    public function test_administrator_lists_own_travel_orders_alongside_those_of_requesters(): void
+    {
+        $ofRequester = $this->createTravelOrder();
+        $this->travelTo('2027-03-10 13:00:00');
+        $own = $this->createTravelOrderAs($this->keycloak->administratorToken());
+
+        $all = $this->withToken($this->keycloak->administratorToken())->getJson('/api/v1/travel-orders');
+        $onlyOwn = $this->withToken($this->keycloak->administratorToken())
+            ->getJson('/api/v1/travel-orders?requester_id=a1b2c3d4-0000-4000-8000-0000000000ad');
+
+        $all->assertOk()->assertJsonPath('data.*.id', [$own['id'], $ofRequester['id']]);
+        $onlyOwn->assertOk()->assertJsonPath('data.*.id', [$own['id']]);
+    }
+
+    public function test_edited_travel_order_is_listed_and_filtered_by_its_current_data(): void
+    {
+        $created = $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-05T10:00:00Z']);
+        $this->travelTo('2027-03-11 08:00:00');
+        $edited = $this->withToken($this->keycloak->requesterToken())
+            ->patchJson('/api/v1/travel-orders/'.$created['id'], ['destination_id' => self::RIO_DE_JANEIRO, 'return_at' => null])
+            ->assertOk()
+            ->json('data');
+        $this->withoutToken();
+
+        // Sem a Volta, o pedido passa a ser só de ida: entra na faixa pela Ida, e não mais pela Volta.
+        $byNewDestination = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?destination=rio%20de%20jan');
+        $byOldReturn = $this->listTravelPeriod('2027-04-03T00:00:00Z', '2027-04-10T00:00:00Z');
+        $byDeparture = $this->listTravelPeriod('2027-04-01T00:00:00Z', '2027-04-01T23:59:59Z');
+
+        $byNewDestination->assertOk()->assertJsonPath('data', [$edited]);
+        $byOldReturn->assertJsonPath('data', []);
+        $byDeparture->assertJsonPath('data.*.id', [$created['id']]);
     }
 
     public function test_administrator_lists_travel_orders_of_all_requesters(): void
@@ -517,16 +550,17 @@ class ListTravelOrdersTest extends TestCase
     }
 
     /**
-     * Registra uma Decisão direto no banco, enquanto a API ainda não tem as rotas de Decisão (#8).
+     * O Administrador toma a Decisão pela API: aprova (`approved`) ou cancela (`cancelled`) o pedido.
      */
     private function decide(string $id, string $status): void
     {
-        DB::table('travel_orders')->where('uuid', $id)->update([
-            'status' => $status,
-            'decided_by_id' => 'a1b2c3d4-0000-4000-8000-0000000000ad',
-            'decided_by_name' => 'Ana Lima',
-            'decided_at' => '2027-03-10 12:00:00',
-        ]);
+        $action = ['approved' => 'approve', 'cancelled' => 'cancel'][$status];
+
+        $this->withToken($this->keycloak->administratorToken())
+            ->postJson("/api/v1/travel-orders/{$id}/{$action}")
+            ->assertOk();
+
+        $this->withoutToken();
     }
 
     /**
@@ -567,8 +601,19 @@ class ListTravelOrdersTest extends TestCase
      */
     private function createTravelOrder(array $data = [], ?array $requester = null): array
     {
+        return $this->createTravelOrderAs($this->keycloak->requesterToken($requester ?? []), $data);
+    }
+
+    /**
+     * Cria um Pedido de Viagem com o token informado, cuja Pessoa passa a ser o Solicitante.
+     *
+     * @param  array<string, mixed>  $data  campos que substituem os padrão
+     * @return array<string, mixed>
+     */
+    private function createTravelOrderAs(string $token, array $data = []): array
+    {
         /** @var array<string, mixed> $travelOrder */
-        $travelOrder = $this->withToken($this->keycloak->requesterToken($requester ?? []))
+        $travelOrder = $this->withToken($token)
             ->postJson('/api/v1/travel-orders', [
                 'destination_id' => self::SAO_PAULO,
                 'departure_at' => '2027-03-15T09:30:00-03:00',
