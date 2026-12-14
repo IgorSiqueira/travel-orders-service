@@ -9,6 +9,48 @@ O vocabulário do domínio está no [mapa de contextos](CONTEXT-MAP.md) e as dec
 
 Em produção a demonstração roda no Coolify, atrás do túnel da Cloudflare, nos subdomínios `travel-*.wizardtech.com.br`; o compose de produção, as variáveis de ambiente e o roteiro de deploy estão em [`docs/deploy.md`](docs/deploy.md).
 
+## Demonstração online
+
+A demonstração está no ar e aberta: as senhas abaixo são públicas, de propósito, para quem quiser ver o sistema funcionando. Os dados são compartilhados com os outros visitantes e podem ser apagados a qualquer momento.
+
+| O quê | Endereço | Usuário | Senha |
+|---|---|---|---|
+| API de Pedidos de Viagem | `https://travel-api.wizardtech.com.br/api/v1` | (token do Keycloak, veja abaixo) | |
+| Administradora (Ana Lima): vê e decide todos os pedidos | realm `travel-orders` | `administrador` | `administrador` |
+| Solicitante (Bruno Costa) | realm `travel-orders` | `solicitante1` | `solicitante1` |
+| Solicitante (Carla Dias) | realm `travel-orders` | `solicitante2` | `solicitante2` |
+| Console do Keycloak | https://travel-auth.wizardtech.com.br/admin/ | `admin` | `admin` |
+| Painel do RabbitMQ (eventos de Decisão) | https://travel-rabbitmq.wizardtech.com.br | `admin` | `admin` |
+| Logs de todos os serviços (Dozzle) | https://travel-logs.wizardtech.com.br | `admin` | `admin` |
+| Saúde das Notificações | https://travel-notifications.wizardtech.com.br/health | | |
+
+O fluxo completo, do pedido à Notificação, com `curl`:
+
+```bash
+token() {
+  curl -s https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token \
+    -d grant_type=password -d client_id=travel-orders-api -d username="$1" -d password="$1" \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
+}
+API=https://travel-api.wizardtech.com.br/api/v1
+
+# A Solicitante pede uma viagem para São Paulo (código IBGE 3550308)
+ID=$(curl -s -X POST $API/travel-orders \
+  -H "Authorization: Bearer $(token solicitante2)" -H 'Content-Type: application/json' \
+  -d '{"destination_id":3550308,"departure_at":"2027-03-15T09:30:00-03:00","return_at":"2027-03-20T18:00:00-03:00"}' \
+  | sed -n 's/^{"data":{"id":"\([^"]*\)".*/\1/p')
+
+# A Administradora aprova
+curl -s -X POST $API/travel-orders/$ID/approve -H "Authorization: Bearer $(token administrador)"
+
+# A Solicitante vê o pedido aprovado
+curl -s $API/travel-orders/$ID -H "Authorization: Bearer $(token solicitante2)"
+```
+
+Depois da aprovação, a Notificação à Solicitante aparece no Dozzle, no container `notifications`, e o evento de Decisão passa pela exchange `travel-orders` no painel do RabbitMQ. O token vale 15 minutos. As demais rotas (listar, editar, cancelar, buscar destinos) estão descritas abaixo: troque `http://localhost:8088` por `https://travel-api.wizardtech.com.br` e `make -s token-…` pela função `token` acima.
+
+Como as contas são compartilhadas, não troque as senhas: os outros visitantes deixariam de entrar. Se a demonstração quebrar, o roteiro para restaurá-la está em [`docs/deploy.md`](docs/deploy.md#restaurar-a-demonstração).
+
 ## Requisitos
 
 Só o Docker (com Docker Compose). PHP, Composer, Go, MySQL, Keycloak e RabbitMQ rodam dentro dos containers.
