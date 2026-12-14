@@ -1,0 +1,320 @@
+# Coleção do Insomnia da API de Pedidos de Viagem, com os ambientes Produção e Local.
+# Gerada de docs/openapi.yaml por scripts/insomnia-collection.py (make insomnia): não edite à mão.
+type: collection.insomnia.rest/5.0
+schema_version: '5.1'
+name: API de Pedidos de Viagem
+meta:
+  id: wrk_travel_orders_api
+  description: Coleção gerada de docs/openapi.yaml por scripts/insomnia-collection.py.
+collection:
+- name: Catálogo de Destinos
+  meta:
+    id: fld_catalogo_de_destinos
+    sortKey: 1
+    description: Busca das cidades que podem ser Destino de um Pedido de Viagem.
+  children:
+  - url: '{{ _.base_url }}/api/v1/destinations'
+    name: Buscar Destinos
+    meta:
+      id: req_search_destinations
+      sortKey: 1
+      description: |-
+        Busca no Catálogo de Destinos, que tem todos os municípios do IBGE, pelo nome da cidade. Ignora
+        acentos e maiúsculas e devolve até 20 cidades, primeiro as que começam com o texto buscado. O `id`
+        de cada Destino é o código IBGE do município, usado em `destination_id` ao criar ou editar um
+        Pedido de Viagem.
+    method: GET
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+    parameters:
+    - name: q
+      value: sao paulo
+      description: Texto buscado no nome da cidade, de 2 a 100 caracteres.
+      disabled: false
+- name: Pedidos de Viagem
+  meta:
+    id: fld_pedidos_de_viagem
+    sortKey: 2
+    description: Criação, listagem, consulta e edição de Pedidos de Viagem.
+  children:
+  - url: '{{ _.base_url }}/api/v1/travel-orders'
+    name: Listar Pedidos de Viagem
+    meta:
+      id: req_list_travel_orders
+      sortKey: 1
+      description: |-
+        Lista, paginados, os Pedidos de Viagem que a Pessoa pode ver: o Solicitante só os próprios, o
+        Administrador os de todos. Os filtros podem ser combinados e parâmetro vazio vale como não
+        informado. Os links de navegação mantêm os filtros da consulta.
+    method: GET
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+    parameters:
+    - name: status
+      value: requested
+      description: Status do Pedido de Viagem.
+      disabled: true
+    - name: destination_id
+      value: '3550308'
+      description: Código IBGE do Destino.
+      disabled: true
+    - name: destination
+      value: sao paulo
+      description: Parte do nome do Destino, ignorando acentos e maiúsculas (`sao paulo` encontra São Paulo).
+      disabled: true
+    - name: requester_id
+      value: 6a952074-4101-48b3-aaee-ab0799ecda17
+      description: |-
+        Solicitante, pelo `sub` do token do Keycloak. Feito para o Administrador; para o Solicitante só
+        restringe os próprios pedidos, nunca mostra os de outra Pessoa.
+      disabled: true
+    - name: created_from
+      value: '2026-12-01T00:00:00-03:00'
+      description: Início da faixa da data de criação, incluído.
+      disabled: true
+    - name: created_to
+      value: '2026-12-31T23:59:59-03:00'
+      description: Fim da faixa da data de criação, incluído. Não pode ser anterior a `created_from`.
+      disabled: true
+    - name: travel_from
+      value: '2027-03-01T00:00:00-03:00'
+      description: |-
+        Início da faixa do período da viagem, incluído. Um pedido com Volta entra se a Ida for até
+        `travel_to` e a Volta a partir de `travel_from`; um pedido só de ida entra se a Ida estiver
+        dentro da faixa.
+      disabled: true
+    - name: travel_to
+      value: '2027-03-31T23:59:59-03:00'
+      description: Fim da faixa do período da viagem, incluído. Não pode ser anterior a `travel_from`.
+      disabled: true
+    - name: sort
+      value: departure_at
+      description: |-
+        Ordenação: `created_at` (padrão), do pedido mais recente para o mais antigo; `departure_at`,
+        pela Ida, das próximas viagens para as mais distantes.
+      disabled: true
+    - name: page
+      value: '1'
+      description: Página.
+      disabled: true
+    - name: per_page
+      value: '15'
+      description: Itens por página.
+      disabled: true
+  - url: '{{ _.base_url }}/api/v1/travel-orders'
+    name: Criar Pedido de Viagem
+    meta:
+      id: req_request_travel_order
+      sortKey: 2
+      description: |-
+        Cria um Pedido de Viagem Solicitado para a Pessoa autenticada, que passa a ser o Solicitante dele.
+        Nome e e-mail do Solicitante vêm do token, nunca do corpo. A Ida precisa estar no futuro e a Volta,
+        opcional, depois da Ida.
+    method: POST
+    headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "destination_id": 3550308,
+          "departure_at": "2027-03-15T09:30:00-03:00",
+          "return_at": "2027-03-20T18:00:00-03:00"
+        }
+  - url: '{{ _.base_url }}/api/v1/travel-orders/{{ _.travel_order_id }}'
+    name: Ver Pedido de Viagem
+    meta:
+      id: req_show_travel_order
+      sortKey: 3
+      description: |-
+        Devolve um Pedido de Viagem. O Administrador vê qualquer pedido; um Solicitante que consulta o
+        pedido de outra Pessoa recebe 404, como se ele não existisse.
+    method: GET
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+  - url: '{{ _.base_url }}/api/v1/travel-orders/{{ _.travel_order_id }}'
+    name: Editar Pedido de Viagem
+    meta:
+      id: req_edit_travel_order
+      sortKey: 4
+      description: |-
+        Altera Destino, Ida e Volta de um Pedido de Viagem Solicitado. Só o próprio Solicitante edita: o
+        pedido de outra Pessoa responde 404, também para o Administrador, que vê os pedidos alheios mas não
+        os edita.
+
+        Envie só o que muda. Campo ausente fica como está; `"return_at": null` remove a Volta e um
+        `return_at` num pedido só de ida inclui a Volta. Valem as validações da criação, conferidas no
+        pedido resultante: uma Ida que já passou precisa ser trocada por uma no futuro, e uma Ida nova
+        precisa continuar antes da Volta atual. Pedido Aprovado ou Cancelado responde 409.
+    method: PATCH
+    headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "destination_id": 3304557,
+          "return_at": null
+        }
+- name: Decisão
+  meta:
+    id: fld_decisao
+    sortKey: 3
+    description: Aprovação e cancelamento de um Pedido de Viagem Solicitado, só pelo Administrador.
+  children:
+  - url: '{{ _.base_url }}/api/v1/travel-orders/{{ _.travel_order_id }}/approve'
+    name: Aprovar Pedido de Viagem
+    meta:
+      id: req_approve_travel_order
+      sortKey: 1
+      description: |-
+        Decisão do Administrador de aprovar um Pedido de Viagem Solicitado. Sem corpo. A resposta traz o
+        pedido com `status` `approved` e a `decision` preenchida. Aprovado é final: o pedido não é mais
+        editado nem cancelado. Cada Decisão gera um evento que leva a Notificação ao Solicitante.
+    method: POST
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+  - url: '{{ _.base_url }}/api/v1/travel-orders/{{ _.travel_order_id }}/cancel'
+    name: Cancelar Pedido de Viagem
+    meta:
+      id: req_cancel_travel_order
+      sortKey: 2
+      description: |-
+        Decisão do Administrador de cancelar um Pedido de Viagem Solicitado, antes de aprová-lo. Sem corpo.
+        A resposta traz o pedido com `status` `cancelled` e a `decision` preenchida. Cancelado é final.
+        Cada Decisão gera um evento que leva a Notificação ao Solicitante.
+    method: POST
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: oauth2
+      grantType: password
+      accessTokenUrl: '{{ _.token_url }}'
+      clientId: '{{ _.client_id }}'
+      clientSecret: ''
+      username: '{{ _.username }}'
+      password: '{{ _.password }}'
+      scope: ''
+      credentialsInBody: true
+      disabled: false
+- name: Saúde
+  meta:
+    id: fld_saude
+    sortKey: 4
+    description: Verificação de que o serviço e o banco de dados estão no ar.
+  children:
+  - url: '{{ _.base_url }}/health'
+    name: Verificar a saúde do serviço
+    meta:
+      id: req_check_health
+      sortKey: 1
+      description: Público, sem token. Responde 200 quando o banco de dados está acessível e 503 quando não está.
+    method: GET
+    headers:
+    - name: Accept
+      value: application/json
+    authentication:
+      type: none
+environments:
+  name: Base Environment
+  meta:
+    id: env_travel_orders_base
+  data:
+    client_id: travel-orders-api
+    username: solicitante1
+    password: solicitante1
+    travel_order_id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+  subEnvironments:
+  - name: Produção
+    meta:
+      id: env_travel_orders_producao
+      sortKey: 1
+    data:
+      base_url: https://travel-api.wizardtech.com.br
+      token_url: https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token
+    color: '#7d69cb'
+  - name: Local
+    meta:
+      id: env_travel_orders_local
+      sortKey: 2
+    data:
+      base_url: http://localhost:8088
+      token_url: http://localhost:8180/realms/travel-orders/protocol/openid-connect/token
+    color: '#59a210'

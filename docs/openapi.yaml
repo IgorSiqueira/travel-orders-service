@@ -1,0 +1,1028 @@
+openapi: 3.0.3
+
+info:
+  title: API de Pedidos de Viagem
+  version: 1.0.0
+  description: |
+    API REST do serviço de Pedidos de Viagem Corporativa: o Solicitante cria Pedidos de Viagem para um
+    Destino do Catálogo de Destinos, e o Administrador toma a Decisão de aprová-los ou cancelá-los.
+
+    ## Autenticação
+
+    Toda rota de `/api/v1` exige o cabeçalho `Authorization: Bearer <token>` com um token de acesso do
+    realm `travel-orders` do Keycloak. O `/health` é público. A API não tem login: o token é pedido ao
+    Keycloak com usuário e senha (grant `password`) pelo client `travel-orders-api`, que é público e
+    não tem segredo.
+
+    | Usuário | Senha | Quem é |
+    |---|---|---|
+    | `administrador` | `administrador` | Ana Lima, Administradora: vê os Pedidos de Viagem de todos e toma as Decisões |
+    | `solicitante1` | `solicitante1` | Bruno Costa, Solicitante |
+    | `solicitante2` | `solicitante2` | Carla Dias, Solicitante |
+
+    Na demonstração online essas senhas são públicas, de propósito, e os dados são compartilhados com os
+    outros visitantes. Não troque as senhas.
+
+    O token vale 15 minutos em produção e 1 hora no ambiente local; vencido, a API responde 401 e basta
+    pedir outro. Endereço do token:
+
+    - Produção: `https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token`
+    - Local: `http://localhost:8180/realms/travel-orders/protocol/openid-connect/token`
+
+    O token de um ambiente não vale no outro: por isso há um esquema OAuth2 para cada um (`keycloak` para
+    produção e `keycloakLocal` para o local). A coleção pronta do Insomnia, em `docs/insomnia.yaml`, já
+    traz os dois ambientes com o endereço da API e do token de cada um.
+
+    ## Datas
+
+    Datas enviadas (no corpo ou na query string) precisam estar em ISO 8601 com fuso horário, como
+    `2027-03-15T09:30:00-03:00` ou `2027-03-15T12:30:00Z`. Datas devolvidas vêm sempre em UTC, no
+    formato `2027-03-15T12:30:00Z`. Na query string, o `+` de um fuso positivo precisa ir codificado
+    como `%2B`.
+
+    ## Erros
+
+    Todo erro segue o [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
+    (`application/problem+json`), com `type`, `title`, `status` e `detail`, em português. O erro de
+    validação (422) traz também `errors`, com a lista de mensagens de cada campo inválido. Identificador
+    de Pedido de Viagem que não é UUID responde 404, e método HTTP não suportado numa rota responde 405.
+  contact:
+    name: Repositório no GitHub
+    url: https://github.com/IgorSiqueira/travel-orders-service
+
+servers:
+  - url: https://travel-api.wizardtech.com.br
+    description: Produção (demonstração online)
+  - url: http://localhost:8088
+    description: Ambiente local (docker compose)
+
+security:
+  - keycloak: []
+  - keycloakLocal: []
+  - bearerAuth: []
+
+tags:
+  - name: Catálogo de Destinos
+    description: Busca das cidades que podem ser Destino de um Pedido de Viagem.
+  - name: Pedidos de Viagem
+    description: Criação, listagem, consulta e edição de Pedidos de Viagem.
+  - name: Decisão
+    description: Aprovação e cancelamento de um Pedido de Viagem Solicitado, só pelo Administrador.
+  - name: Saúde
+    description: Verificação de que o serviço e o banco de dados estão no ar.
+
+paths:
+  /health:
+    get:
+      tags: [Saúde]
+      operationId: checkHealth
+      summary: Verificar a saúde do serviço
+      description: Público, sem token. Responde 200 quando o banco de dados está acessível e 503 quando não está.
+      security: []
+      responses:
+        '200':
+          description: Serviço e banco de dados no ar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                checks:
+                  database: ok
+        '503':
+          description: O banco de dados não está acessível.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/HealthProblem'
+              example:
+                type: about:blank
+                title: Serviço indisponível
+                status: 503
+                detail: O banco de dados não está acessível.
+                checks:
+                  database: fail
+
+  /api/v1/destinations:
+    get:
+      tags: [Catálogo de Destinos]
+      operationId: searchDestinations
+      summary: Buscar Destinos
+      description: |
+        Busca no Catálogo de Destinos, que tem todos os municípios do IBGE, pelo nome da cidade. Ignora
+        acentos e maiúsculas e devolve até 20 cidades, primeiro as que começam com o texto buscado. O `id`
+        de cada Destino é o código IBGE do município, usado em `destination_id` ao criar ou editar um
+        Pedido de Viagem.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Texto buscado no nome da cidade, de 2 a 100 caracteres.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: sao paulo
+      responses:
+        '200':
+          description: Destinos encontrados (lista vazia quando nenhum corresponde).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DestinationList'
+              example:
+                data:
+                  - id: 3550308
+                    name: São Paulo
+                    state: SP
+                    label: São Paulo - SP
+                  - id: 4319307
+                    name: São Paulo das Missões
+                    state: RS
+                    label: São Paulo das Missões - RS
+                  - id: 1303908
+                    name: São Paulo de Olivença
+                    state: AM
+                    label: São Paulo de Olivença - AM
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: Texto da busca ausente, curto ou longo demais.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              example:
+                type: about:blank
+                title: Dados inválidos
+                status: 422
+                detail: Um ou mais campos são inválidos.
+                errors:
+                  q:
+                    - O campo texto da busca deve ter no mínimo 2 caracteres.
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+  /api/v1/travel-orders:
+    get:
+      tags: [Pedidos de Viagem]
+      operationId: listTravelOrders
+      summary: Listar Pedidos de Viagem
+      description: |
+        Lista, paginados, os Pedidos de Viagem que a Pessoa pode ver: o Solicitante só os próprios, o
+        Administrador os de todos. Os filtros podem ser combinados e parâmetro vazio vale como não
+        informado. Os links de navegação mantêm os filtros da consulta.
+      parameters:
+        - name: status
+          in: query
+          description: Status do Pedido de Viagem.
+          schema:
+            $ref: '#/components/schemas/TravelOrderStatus'
+          example: requested
+        - name: destination_id
+          in: query
+          description: Código IBGE do Destino.
+          schema:
+            type: integer
+          example: 3550308
+        - name: destination
+          in: query
+          description: Parte do nome do Destino, ignorando acentos e maiúsculas (`sao paulo` encontra São Paulo).
+          schema:
+            type: string
+            maxLength: 100
+          example: sao paulo
+        - name: requester_id
+          in: query
+          description: |
+            Solicitante, pelo `sub` do token do Keycloak. Feito para o Administrador; para o Solicitante só
+            restringe os próprios pedidos, nunca mostra os de outra Pessoa.
+          schema:
+            type: string
+            maxLength: 255
+          example: 6a952074-4101-48b3-aaee-ab0799ecda17
+        - name: created_from
+          in: query
+          description: Início da faixa da data de criação, incluído.
+          schema:
+            $ref: '#/components/schemas/DateTimeWithTimezone'
+          example: '2026-12-01T00:00:00-03:00'
+        - name: created_to
+          in: query
+          description: Fim da faixa da data de criação, incluído. Não pode ser anterior a `created_from`.
+          schema:
+            $ref: '#/components/schemas/DateTimeWithTimezone'
+          example: '2026-12-31T23:59:59-03:00'
+        - name: travel_from
+          in: query
+          description: |
+            Início da faixa do período da viagem, incluído. Um pedido com Volta entra se a Ida for até
+            `travel_to` e a Volta a partir de `travel_from`; um pedido só de ida entra se a Ida estiver
+            dentro da faixa.
+          schema:
+            $ref: '#/components/schemas/DateTimeWithTimezone'
+          example: '2027-03-01T00:00:00-03:00'
+        - name: travel_to
+          in: query
+          description: Fim da faixa do período da viagem, incluído. Não pode ser anterior a `travel_from`.
+          schema:
+            $ref: '#/components/schemas/DateTimeWithTimezone'
+          example: '2027-03-31T23:59:59-03:00'
+        - name: sort
+          in: query
+          description: |
+            Ordenação: `created_at` (padrão), do pedido mais recente para o mais antigo; `departure_at`,
+            pela Ida, das próximas viagens para as mais distantes.
+          schema:
+            type: string
+            enum: [created_at, departure_at]
+            default: created_at
+          example: departure_at
+        - name: page
+          in: query
+          description: Página.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          example: 1
+        - name: per_page
+          in: query
+          description: Itens por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 15
+          example: 15
+      responses:
+        '200':
+          description: Uma página de Pedidos de Viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderPage'
+              example:
+                data:
+                  - id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                    requester:
+                      id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                      name: Bruno Costa
+                      email: bruno.costa@example.com
+                    destination:
+                      id: 3550308
+                      name: São Paulo
+                      state: SP
+                    departure_at: '2027-03-15T12:30:00Z'
+                    return_at: '2027-03-20T21:00:00Z'
+                    status: requested
+                    decision: null
+                    created_at: '2026-12-14T06:24:05Z'
+                    updated_at: '2026-12-14T06:24:05Z'
+                links:
+                  first: https://travel-api.wizardtech.com.br/api/v1/travel-orders?per_page=1&sort=departure_at&page=1
+                  last: https://travel-api.wizardtech.com.br/api/v1/travel-orders?per_page=1&sort=departure_at&page=2
+                  prev: null
+                  next: https://travel-api.wizardtech.com.br/api/v1/travel-orders?per_page=1&sort=departure_at&page=2
+                meta:
+                  current_page: 1
+                  per_page: 1
+                  total: 2
+                  last_page: 2
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: |
+            Valor inválido em algum parâmetro: status desconhecido, data sem fuso horário, data final de uma
+            faixa antes da inicial, `per_page` fora de 1 a 100 etc.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              example:
+                type: about:blank
+                title: Dados inválidos
+                status: 422
+                detail: Um ou mais campos são inválidos.
+                errors:
+                  status:
+                    - O valor informado em status não é permitido.
+                  created_from:
+                    - O campo data inicial da criação deve ser uma data e hora no formato ISO 8601 com fuso horário, como 2027-01-15T09:30:00-03:00.
+                  per_page:
+                    - O campo itens por página não pode ser maior que 100.
+                  travel_to:
+                    - A data final do período da viagem não pode ser anterior à data inicial.
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+    post:
+      tags: [Pedidos de Viagem]
+      operationId: requestTravelOrder
+      summary: Criar Pedido de Viagem
+      description: |
+        Cria um Pedido de Viagem Solicitado para a Pessoa autenticada, que passa a ser o Solicitante dele.
+        Nome e e-mail do Solicitante vêm do token, nunca do corpo. A Ida precisa estar no futuro e a Volta,
+        opcional, depois da Ida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestTravelOrder'
+            example:
+              destination_id: 3550308
+              departure_at: '2027-03-15T09:30:00-03:00'
+              return_at: '2027-03-20T18:00:00-03:00'
+      responses:
+        '201':
+          description: Pedido de Viagem criado.
+          headers:
+            Location:
+              description: Endereço do Pedido de Viagem criado.
+              schema:
+                type: string
+                format: uri
+              example: https://travel-api.wizardtech.com.br/api/v1/travel-orders/6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderEnvelope'
+              example:
+                data:
+                  id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                  requester:
+                    id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                    name: Bruno Costa
+                    email: bruno.costa@example.com
+                  destination:
+                    id: 3550308
+                    name: São Paulo
+                    state: SP
+                  departure_at: '2027-03-15T12:30:00Z'
+                  return_at: '2027-03-20T21:00:00Z'
+                  status: requested
+                  decision: null
+                  created_at: '2026-12-14T06:24:05Z'
+                  updated_at: '2026-12-14T06:24:05Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: |
+            Destino ausente ou fora do Catálogo de Destinos, Ida ausente, sem fuso horário ou que não está no
+            futuro, Volta sem fuso horário, igual ou anterior à Ida.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                formato:
+                  summary: Destino fora do Catálogo e datas sem fuso horário
+                  value:
+                    type: about:blank
+                    title: Dados inválidos
+                    status: 422
+                    detail: Um ou mais campos são inválidos.
+                    errors:
+                      destination_id:
+                        - O Destino informado não está no Catálogo de Destinos.
+                      departure_at:
+                        - O campo Ida deve ser uma data e hora no formato ISO 8601 com fuso horário, como 2027-01-15T09:30:00-03:00.
+                      return_at:
+                        - O campo Volta deve ser uma data e hora no formato ISO 8601 com fuso horário, como 2027-01-15T09:30:00-03:00.
+                idaNoPassado:
+                  summary: Ida que não está no futuro
+                  value:
+                    type: about:blank
+                    title: Dados inválidos
+                    status: 422
+                    detail: Um ou mais campos são inválidos.
+                    errors:
+                      departure_at:
+                        - A Ida deve ser no futuro.
+                voltaAntesDaIda:
+                  summary: Volta igual ou anterior à Ida
+                  value:
+                    type: about:blank
+                    title: Dados inválidos
+                    status: 422
+                    detail: Um ou mais campos são inválidos.
+                    errors:
+                      return_at:
+                        - A Volta deve ser posterior à Ida.
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+  /api/v1/travel-orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TravelOrderId'
+
+    get:
+      tags: [Pedidos de Viagem]
+      operationId: showTravelOrder
+      summary: Ver Pedido de Viagem
+      description: |
+        Devolve um Pedido de Viagem. O Administrador vê qualquer pedido; um Solicitante que consulta o
+        pedido de outra Pessoa recebe 404, como se ele não existisse.
+      responses:
+        '200':
+          description: O Pedido de Viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderEnvelope'
+              example:
+                data:
+                  id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                  requester:
+                    id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                    name: Bruno Costa
+                    email: bruno.costa@example.com
+                  destination:
+                    id: 3550308
+                    name: São Paulo
+                    state: SP
+                  departure_at: '2027-03-15T12:30:00Z'
+                  return_at: '2027-03-20T21:00:00Z'
+                  status: requested
+                  decision: null
+                  created_at: '2026-12-14T06:24:05Z'
+                  updated_at: '2026-12-14T06:24:05Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+    patch:
+      tags: [Pedidos de Viagem]
+      operationId: editTravelOrder
+      summary: Editar Pedido de Viagem
+      description: |
+        Altera Destino, Ida e Volta de um Pedido de Viagem Solicitado. Só o próprio Solicitante edita: o
+        pedido de outra Pessoa responde 404, também para o Administrador, que vê os pedidos alheios mas não
+        os edita.
+
+        Envie só o que muda. Campo ausente fica como está; `"return_at": null` remove a Volta e um
+        `return_at` num pedido só de ida inclui a Volta. Valem as validações da criação, conferidas no
+        pedido resultante: uma Ida que já passou precisa ser trocada por uma no futuro, e uma Ida nova
+        precisa continuar antes da Volta atual. Pedido Aprovado ou Cancelado responde 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditTravelOrder'
+            example:
+              destination_id: 3304557
+              return_at: null
+      responses:
+        '200':
+          description: O Pedido de Viagem atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderEnvelope'
+              example:
+                data:
+                  id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                  requester:
+                    id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                    name: Bruno Costa
+                    email: bruno.costa@example.com
+                  destination:
+                    id: 3304557
+                    name: Rio de Janeiro
+                    state: RJ
+                  departure_at: '2027-03-15T12:30:00Z'
+                  return_at: null
+                  status: requested
+                  decision: null
+                  created_at: '2026-12-14T06:24:05Z'
+                  updated_at: '2026-12-14T06:24:06Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/NoLongerRequested'
+        '422':
+          description: |
+            Destino ou Ida enviados como `null`, Destino fora do Catálogo de Destinos, data sem fuso horário,
+            Ida que não está no futuro ou Volta igual ou anterior à Ida.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              example:
+                type: about:blank
+                title: Dados inválidos
+                status: 422
+                detail: Um ou mais campos são inválidos.
+                errors:
+                  departure_at:
+                    - O campo Ida é obrigatório.
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+  /api/v1/travel-orders/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/TravelOrderId'
+    post:
+      tags: [Decisão]
+      operationId: approveTravelOrder
+      summary: Aprovar Pedido de Viagem
+      description: |
+        Decisão do Administrador de aprovar um Pedido de Viagem Solicitado. Sem corpo. A resposta traz o
+        pedido com `status` `approved` e a `decision` preenchida. Aprovado é final: o pedido não é mais
+        editado nem cancelado. Cada Decisão gera um evento que leva a Notificação ao Solicitante.
+      responses:
+        '200':
+          description: O Pedido de Viagem Aprovado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderEnvelope'
+              example:
+                data:
+                  id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                  requester:
+                    id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                    name: Bruno Costa
+                    email: bruno.costa@example.com
+                  destination:
+                    id: 3304557
+                    name: Rio de Janeiro
+                    state: RJ
+                  departure_at: '2027-03-15T12:30:00Z'
+                  return_at: null
+                  status: approved
+                  decision:
+                    decided_by:
+                      id: bc4afde5-cea9-42a2-9854-783e2fb9d8f2
+                      name: Ana Lima
+                    decided_at: '2026-12-14T06:24:06Z'
+                  created_at: '2026-12-14T06:24:05Z'
+                  updated_at: '2026-12-14T06:24:06Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/DecisionNotAllowed'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/NoLongerRequested'
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+  /api/v1/travel-orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/TravelOrderId'
+    post:
+      tags: [Decisão]
+      operationId: cancelTravelOrder
+      summary: Cancelar Pedido de Viagem
+      description: |
+        Decisão do Administrador de cancelar um Pedido de Viagem Solicitado, antes de aprová-lo. Sem corpo.
+        A resposta traz o pedido com `status` `cancelled` e a `decision` preenchida. Cancelado é final.
+        Cada Decisão gera um evento que leva a Notificação ao Solicitante.
+      responses:
+        '200':
+          description: O Pedido de Viagem Cancelado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelOrderEnvelope'
+              example:
+                data:
+                  id: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+                  requester:
+                    id: 6a952074-4101-48b3-aaee-ab0799ecda17
+                    name: Bruno Costa
+                    email: bruno.costa@example.com
+                  destination:
+                    id: 3550308
+                    name: São Paulo
+                    state: SP
+                  departure_at: '2027-03-15T12:30:00Z'
+                  return_at: '2027-03-20T21:00:00Z'
+                  status: cancelled
+                  decision:
+                    decided_by:
+                      id: bc4afde5-cea9-42a2-9854-783e2fb9d8f2
+                      name: Ana Lima
+                    decided_at: '2026-12-14T06:30:12Z'
+                  created_at: '2026-12-14T06:24:05Z'
+                  updated_at: '2026-12-14T06:30:12Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/DecisionNotAllowed'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/NoLongerRequested'
+        '503':
+          $ref: '#/components/responses/IdentityProviderUnavailable'
+
+components:
+  securitySchemes:
+    keycloak:
+      type: oauth2
+      description: |
+        Produção: token pedido ao Keycloak de `travel-auth.wizardtech.com.br` com usuário e senha (grant
+        `password`), pelo client `travel-orders-api`, público e sem segredo. Usuários: `administrador`,
+        `solicitante1` e `solicitante2`, com a senha igual ao usuário. Vale só no servidor de produção.
+      flows:
+        password:
+          tokenUrl: https://travel-auth.wizardtech.com.br/realms/travel-orders/protocol/openid-connect/token
+          scopes: {}
+    keycloakLocal:
+      type: oauth2
+      description: |
+        Ambiente local: o mesmo fluxo, no Keycloak do `docker compose` (`localhost:8180`), com os mesmos
+        usuários e senhas. Vale só no servidor local.
+      flows:
+        password:
+          tokenUrl: http://localhost:8180/realms/travel-orders/protocol/openid-connect/token
+          scopes: {}
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token de acesso do realm `travel-orders`, obtido à parte (por exemplo, com `make -s token-admin` no
+        ambiente local) e enviado como `Authorization: Bearer <token>`.
+
+  parameters:
+    TravelOrderId:
+      name: id
+      in: path
+      required: true
+      description: Identificador do Pedido de Viagem. Valor que não é UUID responde 404.
+      schema:
+        type: string
+        format: uuid
+      example: 6a236c04-d2bd-4e51-aeb7-56f24c82d7c9
+
+  responses:
+    Unauthenticated:
+      description: Token de acesso ausente, expirado, adulterado ou emitido por outro Keycloak.
+      headers:
+        WWW-Authenticate:
+          description: Esquema de autenticação esperado.
+          schema:
+            type: string
+          example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Não autenticado
+            status: 401
+            detail: É preciso enviar um token de acesso válido.
+    DecisionNotAllowed:
+      description: |
+        A Pessoa não pode tomar esta Decisão: não tem o papel de Administrador (`travel-admin`) ou é o
+        Solicitante do pedido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            naoAdministrador:
+              summary: Pessoa sem o papel de Administrador
+              value:
+                type: about:blank
+                title: Acesso negado
+                status: 403
+                detail: Só um Administrador pode aprovar ou cancelar um Pedido de Viagem.
+            proprioSolicitante:
+              summary: Administrador que é o Solicitante do pedido
+              value:
+                type: about:blank
+                title: Acesso negado
+                status: 403
+                detail: Você não pode aprovar nem cancelar um Pedido de Viagem do qual é o Solicitante.
+    NotFound:
+      description: Pedido de Viagem inexistente ou que a Pessoa não pode ver nem alterar.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Recurso não encontrado
+            status: 404
+            detail: O recurso solicitado não foi encontrado.
+    NoLongerRequested:
+      description: O Pedido de Viagem já recebeu uma Decisão (está Aprovado ou Cancelado).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Conflito
+            status: 409
+            detail: O Pedido de Viagem já recebeu uma Decisão e não está mais Solicitado.
+    IdentityProviderUnavailable:
+      description: O Keycloak não está acessível e o token não pôde ser verificado. Tente de novo em instantes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Serviço indisponível
+            status: 503
+            detail: O serviço de autenticação está temporariamente indisponível.
+
+  schemas:
+    DateTimeWithTimezone:
+      type: string
+      description: Data e hora em ISO 8601 com fuso horário obrigatório (`Z` ou deslocamento como `-03:00`).
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$'
+      example: '2027-03-15T09:30:00-03:00'
+
+    UtcDateTime:
+      type: string
+      format: date-time
+      description: Data e hora em UTC, no formato `AAAA-MM-DDThh:mm:ssZ`.
+      example: '2027-03-15T12:30:00Z'
+
+    TravelOrderStatus:
+      type: string
+      description: |
+        Status do Pedido de Viagem: `requested` (Solicitado, ainda sem Decisão), `approved` (Aprovado,
+        final) ou `cancelled` (Cancelado, final).
+      enum: [requested, approved, cancelled]
+
+    Destination:
+      type: object
+      description: Uma cidade do Catálogo de Destinos.
+      required: [id, name, state, label]
+      properties:
+        id:
+          type: integer
+          description: Código IBGE do município.
+          example: 3550308
+        name:
+          type: string
+          description: Nome do município.
+          example: São Paulo
+        state:
+          type: string
+          description: UF do município.
+          example: SP
+        label:
+          type: string
+          description: Nome e UF, prontos para exibir.
+          example: São Paulo - SP
+
+    DestinationList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Destination'
+
+    TravelOrder:
+      type: object
+      description: Um Pedido de Viagem.
+      required: [id, requester, destination, departure_at, return_at, status, decision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador do Pedido de Viagem.
+        requester:
+          type: object
+          description: O Solicitante, com nome e e-mail como estavam no token quando o pedido foi criado.
+          required: [id, name, email]
+          properties:
+            id:
+              type: string
+              description: Identificador da Pessoa no Keycloak (`sub` do token).
+            name:
+              type: string
+            email:
+              type: string
+              format: email
+        destination:
+          type: object
+          description: O Destino do Catálogo de Destinos.
+          required: [id, name, state]
+          properties:
+            id:
+              type: integer
+              description: Código IBGE do município.
+            name:
+              type: string
+            state:
+              type: string
+              description: UF do município.
+        departure_at:
+          allOf:
+            - $ref: '#/components/schemas/UtcDateTime'
+          description: Ida, em UTC.
+        return_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Volta, em UTC; `null` num pedido só de ida.
+        status:
+          $ref: '#/components/schemas/TravelOrderStatus'
+        decision:
+          type: object
+          nullable: true
+          description: A Decisão do Administrador; `null` enquanto o pedido está Solicitado.
+          required: [decided_by, decided_at]
+          properties:
+            decided_by:
+              type: object
+              description: O Administrador que tomou a Decisão.
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  description: Identificador da Pessoa no Keycloak (`sub` do token).
+                name:
+                  type: string
+            decided_at:
+              allOf:
+                - $ref: '#/components/schemas/UtcDateTime'
+              description: Quando a Decisão foi tomada, em UTC.
+        created_at:
+          allOf:
+            - $ref: '#/components/schemas/UtcDateTime'
+          description: Quando o pedido foi criado, em UTC.
+        updated_at:
+          allOf:
+            - $ref: '#/components/schemas/UtcDateTime'
+          description: Última alteração do pedido, em UTC.
+
+    TravelOrderEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/TravelOrder'
+
+    TravelOrderPage:
+      type: object
+      description: Uma página de Pedidos de Viagem, com os links de navegação e os metadados da paginação.
+      required: [data, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TravelOrder'
+        links:
+          type: object
+          description: Links de navegação, na URL pública da API e com os filtros da consulta.
+          required: [first, last, prev, next]
+          properties:
+            first:
+              type: string
+              format: uri
+            last:
+              type: string
+              format: uri
+            prev:
+              type: string
+              format: uri
+              nullable: true
+              description: '`null` na primeira página.'
+            next:
+              type: string
+              format: uri
+              nullable: true
+              description: '`null` na última página.'
+        meta:
+          type: object
+          required: [current_page, per_page, total, last_page]
+          properties:
+            current_page:
+              type: integer
+              minimum: 1
+            per_page:
+              type: integer
+              minimum: 1
+              maximum: 100
+            total:
+              type: integer
+              minimum: 0
+              description: Total de pedidos que atendem aos filtros.
+            last_page:
+              type: integer
+              minimum: 1
+
+    RequestTravelOrder:
+      type: object
+      required: [destination_id, departure_at]
+      properties:
+        destination_id:
+          type: integer
+          description: Código IBGE do Destino, que precisa estar no Catálogo de Destinos.
+          example: 3550308
+        departure_at:
+          allOf:
+            - $ref: '#/components/schemas/DateTimeWithTimezone'
+          description: Ida, no futuro.
+          example: '2027-03-15T09:30:00-03:00'
+        return_at:
+          type: string
+          nullable: true
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$'
+          description: Volta, depois da Ida, em ISO 8601 com fuso horário. Ausente ou `null` num pedido só de ida.
+          example: '2027-03-20T18:00:00-03:00'
+
+    EditTravelOrder:
+      type: object
+      description: Só os campos que mudam; campo ausente fica como está.
+      properties:
+        destination_id:
+          type: integer
+          description: Novo Destino, pelo código IBGE. Não aceita `null`.
+          example: 3304557
+        departure_at:
+          allOf:
+            - $ref: '#/components/schemas/DateTimeWithTimezone'
+          description: Nova Ida, no futuro. Não aceita `null`.
+          example: '2027-03-16T09:30:00-03:00'
+        return_at:
+          type: string
+          nullable: true
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$'
+          description: Nova Volta, depois da Ida, em ISO 8601 com fuso horário; `null` remove a Volta.
+          example: null
+
+    Problem:
+      type: object
+      description: Erro no formato RFC 9457 (Problem Details for HTTP APIs).
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          description: Sempre `about:blank`; o significado vem do `status`.
+          example: about:blank
+        title:
+          type: string
+          description: Resumo do erro, em português.
+        status:
+          type: integer
+          description: O mesmo status HTTP da resposta.
+        detail:
+          type: string
+          description: Explicação do erro, em português.
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Mensagens de erro de cada campo inválido, pelo nome do campo.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+
+    Health:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        checks:
+          type: object
+          required: [database]
+          properties:
+            database:
+              type: string
+              enum: [ok]
+
+    HealthProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [checks]
+          properties:
+            checks:
+              type: object
+              required: [database]
+              properties:
+                database:
+                  type: string
+                  enum: [fail]

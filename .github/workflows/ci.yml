@@ -92,6 +92,25 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  openapi:
+    name: Especificação OpenAPI
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # Mesma versão do REDOCLY_IMAGE do Makefile; as regras estão no redocly.yaml.
+      - name: Redocly lint
+        run: docker run --rm -v "$PWD":/repo:ro -w /repo redocly/cli:2.91.0 lint
+
+      - name: Coleção do Insomnia em dia com a especificação
+        run: |
+          make insomnia
+          git diff --exit-code docs/insomnia.yaml || {
+            echo "::error file=docs/insomnia.yaml::Coleção desatualizada: rode make insomnia e faça commit do docs/insomnia.yaml."
+            exit 1
+          }
+
   production-images:
     name: Imagens de produção
     runs-on: ubuntu-latest
