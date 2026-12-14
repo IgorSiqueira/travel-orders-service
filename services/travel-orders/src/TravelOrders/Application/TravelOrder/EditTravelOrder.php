@@ -4,6 +4,7 @@ namespace TravelOrders\Application\TravelOrder;
 
 use TravelOrders\Application\Clock;
 use TravelOrders\Application\Identity\CurrentPerson;
+use TravelOrders\Application\Transaction;
 use TravelOrders\Domain\TravelOrder\DepartureTime;
 use TravelOrders\Domain\TravelOrder\DestinationId;
 use TravelOrders\Domain\TravelOrder\OnlyTheRequesterEdits;
@@ -24,6 +25,7 @@ final readonly class EditTravelOrder
         private CurrentPerson $currentPerson,
         private TravelOrderRepository $travelOrders,
         private Clock $clock,
+        private Transaction $transaction,
     ) {}
 
     /**
@@ -32,6 +34,18 @@ final readonly class EditTravelOrder
      * @throws TravelOrderRuleViolation
      */
     public function handle(TravelOrderId $id, TravelOrderChanges $changes): void
+    {
+        // O pedido fica travado da leitura à gravação: uma Decisão simultânea espera a edição
+        // terminar, em vez de ser apagada quando a edição grava o pedido carregado antes dela.
+        $this->transaction->run(fn () => $this->edit($id, $changes));
+    }
+
+    /**
+     * @throws TravelOrderNotFound
+     * @throws TravelOrderIsNoLongerRequested
+     * @throws TravelOrderRuleViolation
+     */
+    private function edit(TravelOrderId $id, TravelOrderChanges $changes): void
     {
         $travelOrder = $this->travelOrders->find($id) ?? throw new TravelOrderNotFound;
 
