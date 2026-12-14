@@ -6,6 +6,10 @@ Gerencia os pedidos de viagem que os colaboradores fazem e a decisão de um admi
 
 ### Pessoas
 
+**Pessoa** (_Person_):
+Quem está autenticado na API; conforme o papel, age como Solicitante ou Administrador.
+_Evitar_: usuário, conta
+
 **Solicitante** (_Requester_):
 A pessoa autenticada que cria um Pedido de Viagem. O pedido guarda o nome e o e-mail dela como estavam no momento da criação, nunca um texto livre.
 _Evitar_: viajante, cliente, usuário (quando se refere a quem pediu)
