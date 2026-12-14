@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
 
 class DestinationCatalogSearchTest extends TestCase
@@ -20,6 +21,16 @@ class DestinationCatalogSearchTest extends TestCase
         // Seed a cada teste: o $seed do RefreshDatabase só roda na primeira migração do
         // processo, e a busca dependeria da ordem em que as classes de teste rodam.
         $this->seed(DestinationCatalogSeeder::class);
+
+        // A busca é rota de /api/v1: exige token de acesso, aqui de um Solicitante.
+        $this->withToken(FakeKeycloak::fake()->requesterToken());
+    }
+
+    public function test_search_requires_access_token(): void
+    {
+        $response = $this->withoutToken()->getJson('/api/v1/destinations?q=sao paulo');
+
+        $this->assertUnauthorized($response);
     }
 
     public function test_search_without_accents_finds_destination_with_accents(): void

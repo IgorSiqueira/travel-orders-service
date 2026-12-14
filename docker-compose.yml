@@ -9,9 +9,16 @@ services:
       - ./services/travel-orders:/var/www/html
     environment:
       DB_HOST: mysql
+      # Pública: a URL pela qual se pede o token, a mesma que sai no `iss`. Interna: por onde a API busca o JWKS.
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:${KEYCLOAK_PORT:-8180}}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}
     depends_on:
       mysql:
         condition: service_healthy
+      # Sem esperar o Keycloak ficar pronto: a API sobe antes e responde 503 nas rotas
+      # protegidas enquanto não consegue buscar as chaves públicas do realm.
+      keycloak:
+        condition: service_started
 
   travel-orders-web:
     image: nginx:1.27-alpine
@@ -38,5 +45,58 @@ services:
       timeout: 5s
       retries: 30
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      # URL pública fixa: todo token sai com este `iss`, venha o pedido do host (localhost)
+      # ou da rede interna (keycloak:8080).
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:${KEYCLOAK_PORT:-8180}}
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Senhas dos usuários de teste do realm importado (placeholders no arquivo do realm).
+      TRAVEL_ADMIN_PASSWORD: ${TRAVEL_ADMIN_PASSWORD:-administrador}
+      TRAVEL_REQUESTER1_PASSWORD: ${TRAVEL_REQUESTER1_PASSWORD:-solicitante1}
+      TRAVEL_REQUESTER2_PASSWORD: ${TRAVEL_REQUESTER2_PASSWORD:-solicitante2}
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./docker/keycloak/travel-orders-realm.json:/opt/keycloak/data/import/travel-orders-realm.json:ro
+    healthcheck:
+      # A imagem não tem curl: consulta a porta de gerenciamento (9000) com o /dev/tcp do bash.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+
+  keycloak-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   mysql-data:
+  keycloak-db-data:

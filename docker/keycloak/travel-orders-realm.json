@@ -1,0 +1,85 @@
+{
+  "realm": "travel-orders",
+  "displayName": "Pedidos de Viagem Corporativa",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 3600,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "travel-admin",
+        "description": "Administrador: vê os Pedidos de Viagem de todos e toma Decisões sobre eles"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "travel-orders-api",
+      "name": "API de Pedidos de Viagem",
+      "description": "Audiência dos tokens aceitos pela API; permite obter token por usuário e senha para desenvolvimento e demonstração",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "audiencia-travel-orders-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "travel-orders-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "administrador",
+      "enabled": true,
+      "email": "ana.lima@example.com",
+      "emailVerified": true,
+      "firstName": "Ana",
+      "lastName": "Lima",
+      "realmRoles": ["default-roles-travel-orders", "travel-admin"],
+      "credentials": [
+        { "type": "password", "value": "${TRAVEL_ADMIN_PASSWORD:administrador}", "temporary": false }
+      ]
+    },
+    {
+      "username": "solicitante1",
+      "enabled": true,
+      "email": "bruno.costa@example.com",
+      "emailVerified": true,
+      "firstName": "Bruno",
+      "lastName": "Costa",
+      "realmRoles": ["default-roles-travel-orders"],
+      "credentials": [
+        { "type": "password", "value": "${TRAVEL_REQUESTER1_PASSWORD:solicitante1}", "temporary": false }
+      ]
+    },
+    {
+      "username": "solicitante2",
+      "enabled": true,
+      "email": "carla.dias@example.com",
+      "emailVerified": true,
+      "firstName": "Carla",
+      "lastName": "Dias",
+      "realmRoles": ["default-roles-travel-orders"],
+      "credentials": [
+        { "type": "password", "value": "${TRAVEL_REQUESTER2_PASSWORD:solicitante2}", "temporary": false }
+      ]
+    }
+  ]
+}
