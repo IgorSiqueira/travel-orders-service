@@ -9,7 +9,7 @@ O vocabulário do domínio está no [mapa de contextos](CONTEXT-MAP.md) e as dec
 
 ## Requisitos
 
-Só o Docker (com Docker Compose). PHP, Composer, MySQL e Keycloak rodam dentro dos containers.
+Só o Docker (com Docker Compose). PHP, Composer, MySQL, Keycloak e RabbitMQ rodam dentro dos containers.
 
 ## Como rodar
 
@@ -29,8 +29,10 @@ Com tudo no ar:
 | Health check | http://localhost:8088/health |
 | MySQL (usuário `travel_orders`, senha `travel_orders`) | `localhost:3307` |
 | Keycloak (console de administração: `admin` / `admin`) | http://localhost:8180 |
+| Painel do RabbitMQ (`travel` / `travel`) | http://localhost:15672 |
+| RabbitMQ (AMQP) | `localhost:5672` |
 
-As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT` e `KEYCLOAK_PORT`.
+As portas podem ser trocadas pelas variáveis `TRAVEL_ORDERS_PORT`, `MYSQL_PORT`, `KEYCLOAK_PORT`, `RABBITMQ_PORT` e `RABBITMQ_MANAGEMENT_PORT`.
 
 ## Atalhos
 
@@ -185,10 +187,40 @@ Quem não tem o papel `travel-admin` recebe 403, assim como o Administrador que 
 
 Cada Decisão grava, na mesma transação, um evento `TravelOrderApproved` ou `TravelOrderCancelled` na tabela `outbox_events` ([ADR 0002](docs/adr/0002-notificacao-por-eventos-com-outbox.md)), pendente até o relay publicá-lo no RabbitMQ. O formato do evento é o contrato em [`contracts/events/`](contracts/events/).
 
+## Eventos de Decisão no RabbitMQ
+
+O serviço `travel-orders-relay` do compose (`php artisan outbox:relay`) publica no RabbitMQ os eventos pendentes do outbox, em lotes e na ordem em que foram gravados ([ADR 0002](docs/adr/0002-notificacao-por-eventos-com-outbox.md)):
+
+- Cada evento vai para a exchange topic `travel-orders` com a routing key do tipo dele (`travel_order.approved` ou `travel_order.cancelled`). A mensagem é o envelope JSON do contrato, persistente, com o `event_id` como `message_id` e no header `x-deduplication-header`, e o tipo do evento em `type`.
+- O evento só é marcado como publicado (`published_at`) depois da confirmação do RabbitMQ (publisher confirms). Se o RabbitMQ estiver fora do ar, o evento continua pendente, a coluna `attempts` conta as tentativas e o relay tenta de novo com espera crescente (1 s, 2 s, 4 s… até 30 s). A Decisão não espera nada disso: a API responde normalmente com o RabbitMQ fora do ar.
+- Os lotes são lidos com `FOR UPDATE SKIP LOCKED`, então dá para rodar mais de um relay sem publicar o mesmo evento duas vezes.
+- Se o relay cair entre a confirmação e a marcação, o evento sai de novo. A fila das Notificações tem a deduplicação do plugin [`rabbitmq-message-deduplication`](https://github.com/noxdafox/rabbitmq-message-deduplication) ativada: enquanto a primeira mensagem ainda está na fila, a repetição é recusada e vai para a `notifications.dlq` (com `x-first-death-reason` igual a `maxlen`), e o relay marca o evento como publicado.
+
+O RabbitMQ 4.3 roda numa imagem própria ([`docker/rabbitmq/`](docker/rabbitmq/)) com o plugin de deduplicação 0.8.0 e o painel de gerenciamento. A topologia é declarada pelo arquivo de definições [`docker/rabbitmq/definitions.json`](docker/rabbitmq/definitions.json), importado na subida:
+
+| O quê | Configuração |
+|---|---|
+| Exchange `travel-orders` | topic, durável |
+| Fila `notifications.travel-order-decisions` | classic, durável, ligada a `travel_order.approved` e `travel_order.cancelled`, com deduplicação (`x-message-deduplication`) e dead-letter para `notifications.dlq` pela exchange padrão. É classic porque o plugin não deduplica filas quorum |
+| Fila `notifications.dlq` | classic, durável: mensagens que as Notificações não conseguem interpretar e repetições descartadas pela deduplicação |
+
+O usuário dos serviços vem das variáveis `RABBITMQ_USER` e `RABBITMQ_PASSWORD` (padrão `travel` / `travel`), acrescentado ao arquivo de definições a cada subida do container, com a senha guardada como hash, porque o RabbitMQ não cria o usuário padrão quando importa definições. Trocar a senha vale na próxima subida do RabbitMQ (`docker compose up -d`), sem perder as mensagens; o relay lê as mesmas variáveis, à parte da URL (`RABBITMQ_URL`), então a senha pode ter qualquer caractere. O nome do usuário aceita letras, números, ponto, hífen e sublinhado.
+
+O relay roda o código montado do host: depois de mudar o código dele, reinicie com `docker compose restart travel-orders-relay`. Os logs (JSON) mostram cada evento publicado ou pendente: `docker compose logs -f travel-orders-relay`.
+
+### Ver as mensagens no painel
+
+1. Aprove ou cancele um pedido (veja [Decisão](#decisão)).
+2. Abra o painel em http://localhost:15672 e entre com `travel` / `travel`.
+3. Em **Queues and Streams**, a fila `notifications.travel-order-decisions` mostra a mensagem em **Ready** (enquanto ninguém a consome).
+4. Clique na fila, abra a seção **Get messages**, escolha **Ack Mode: Nack message requeue true** e clique em **Get Message(s)**: aparecem a routing key, as propriedades (`message_id`, `type`, `x-deduplication-header`) e o evento em JSON, e a mensagem volta para a fila.
+
+Para ver o relay segurando os eventos com o RabbitMQ fora do ar: `docker compose stop rabbitmq`, aprove um pedido, acompanhe as novas tentativas em `docker compose logs -f travel-orders-relay` e suba de novo com `docker compose start rabbitmq`; a mensagem chega à fila logo depois.
+
 ## Erros da API
 
 Todo erro é devolvido no formato [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), com `title` e `detail` em português.
 
 ## CI
 
-O GitHub Actions roda Pint, PHPStan, Deptrac e PHPUnit em cada pull request e em cada push na `main`.
+O GitHub Actions roda Pint, PHPStan, Deptrac e PHPUnit em cada pull request e em cada push na `main`. Os testes do relay usam o MySQL e um publicador falso no lugar do RabbitMQ, que não roda no CI.

@@ -23,6 +23,37 @@ services:
       # protegidas enquanto não consegue buscar as chaves públicas do realm.
       keycloak:
         condition: service_started
+    healthcheck:
+      # Pronto quando o entrypoint terminou (dependências, migrations e seed) e o php-fpm subiu.
+      # O [p] impede o pgrep de achar o próprio shell do healthcheck, cuja linha de comando tem o mesmo texto.
+      test: ["CMD-SHELL", "pgrep -f '[p]hp-fpm: master' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # Relay do outbox (ADR 0002): publica no RabbitMQ os eventos de Decisão pendentes.
+  travel-orders-relay:
+    build:
+      context: ./services/travel-orders
+      target: dev
+    # Sem o entrypoint de desenvolvimento: dependências e migrations ficam a cargo do travel-orders-app.
+    entrypoint: ["php", "artisan"]
+    command: ["outbox:relay"]
+    restart: unless-stopped
+    volumes:
+      - ./services/travel-orders:/var/www/html
+    environment:
+      DB_HOST: mysql
+      # Usuário e senha à parte da URL, para a senha não precisar ser codificada.
+      RABBITMQ_URL: amqp://rabbitmq:5672/
+      RABBITMQ_USER: ${RABBITMQ_USER:-travel}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-travel}
+    depends_on:
+      travel-orders-app:
+        condition: service_healthy
+      # Sem esperar o RabbitMQ ficar pronto: o relay tenta de novo, com espera crescente, até conseguir.
+      rabbitmq:
+        condition: service_started
 
   travel-orders-web:
     image: nginx:1.27-alpine
@@ -87,6 +118,26 @@ services:
       keycloak-db:
         condition: service_healthy
 
+  rabbitmq:
+    build: ./docker/rabbitmq
+    # Nome de nó fixo: o RabbitMQ guarda os dados no volume pelo nome do nó, que vem do hostname.
+    hostname: rabbitmq
+    environment:
+      # Usuário dos serviços, criado na subida junto com a topologia (docker/rabbitmq/entrypoint.sh).
+      RABBITMQ_USER: ${RABBITMQ_USER:-travel}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-travel}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
   keycloak-db:
     image: postgres:17-alpine
     environment:
@@ -104,3 +155,4 @@ services:
 volumes:
   mysql-data:
   keycloak-db-data:
+  rabbitmq-data:
