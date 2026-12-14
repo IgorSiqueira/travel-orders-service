@@ -16,8 +16,6 @@ class ListTravelOrdersTest extends TestCase
     use CreatesTravelOrders;
     use RefreshDatabase;
 
-    private const SAO_PAULO = 3550308;
-
     private const RIO_DE_JANEIRO = 3304557;
 
     protected function setUp(): void
@@ -188,9 +186,9 @@ class ListTravelOrdersTest extends TestCase
     {
         $byStatus = ['requested' => $this->createTravelOrderAsRequester()];
         $byStatus['approved'] = $this->createTravelOrderAsRequester();
-        $this->decide($byStatus['approved']['id'], 'approved');
+        $this->decide($byStatus['approved']['id'], 'approve');
         $byStatus['cancelled'] = $this->createTravelOrderAsRequester();
-        $this->decide($byStatus['cancelled']['id'], 'cancelled');
+        $this->decide($byStatus['cancelled']['id'], 'cancel');
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?status='.$status);
 
@@ -212,7 +210,7 @@ class ListTravelOrdersTest extends TestCase
     public function test_listed_travel_order_shows_its_decision(): void
     {
         $approved = $this->createTravelOrderAsRequester();
-        $this->decide($approved['id'], 'approved');
+        $this->decide($approved['id'], 'approve');
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
 

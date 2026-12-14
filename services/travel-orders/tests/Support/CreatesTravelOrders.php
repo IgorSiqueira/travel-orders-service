@@ -17,6 +17,9 @@ trait CreatesTravelOrders
         'email' => 'carla.dias@example.com',
     ];
 
+    /** Destino padrão dos pedidos criados aqui, do Catálogo de Destinos. */
+    private const SAO_PAULO = 3550308;
+
     private FakeKeycloak $keycloak;
 
     /**
@@ -25,7 +28,7 @@ trait CreatesTravelOrders
      * @param  array<string, mixed>  $overrides  campos que substituem os padrão
      * @return array<string, mixed>
      */
-    private function createTravelOrderAsRequester(array $overrides = []): array
+    protected function createTravelOrderAsRequester(array $overrides = []): array
     {
         return $this->createTravelOrderAs($this->keycloak->requesterToken(), $overrides);
     }
@@ -36,7 +39,7 @@ trait CreatesTravelOrders
      * @param  array<string, mixed>  $overrides  campos que substituem os padrão
      * @return array<string, mixed>
      */
-    private function createTravelOrderAsOtherRequester(array $overrides = []): array
+    protected function createTravelOrderAsOtherRequester(array $overrides = []): array
     {
         return $this->createTravelOrderAs($this->keycloak->requesterToken(self::OTHER_REQUESTER), $overrides);
     }
@@ -48,12 +51,12 @@ trait CreatesTravelOrders
      * @param  array<string, mixed>  $overrides  campos que substituem os padrão
      * @return array<string, mixed>
      */
-    private function createTravelOrderAs(string $token, array $overrides = []): array
+    protected function createTravelOrderAs(string $token, array $overrides = []): array
     {
         /** @var array<string, mixed> $travelOrder */
         $travelOrder = $this->withToken($token)
             ->postJson('/api/v1/travel-orders', [
-                'destination_id' => 3550308,
+                'destination_id' => self::SAO_PAULO,
                 'departure_at' => '2027-03-15T09:30:00-03:00',
                 'return_at' => '2027-03-20T18:00:00-03:00',
                 ...$overrides,
@@ -67,14 +70,14 @@ trait CreatesTravelOrders
     }
 
     /**
-     * O Administrador toma a Decisão pela API: aprova (`approved`) ou cancela (`cancelled`) o pedido.
+     * O Administrador toma a Decisão pela API: aprova (`approve`) ou cancela (`cancel`) o pedido.
+     *
+     * @param  'approve'|'cancel'  $decision
      */
-    private function decide(string $id, string $status): void
+    protected function decide(string $id, string $decision): void
     {
-        $action = ['approved' => 'approve', 'cancelled' => 'cancel'][$status];
-
         $this->withToken($this->keycloak->administratorToken())
-            ->postJson("/api/v1/travel-orders/{$id}/{$action}")
+            ->postJson("/api/v1/travel-orders/{$id}/{$decision}")
             ->assertOk();
 
         $this->withoutToken();

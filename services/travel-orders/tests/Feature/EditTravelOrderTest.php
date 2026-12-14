@@ -192,20 +192,23 @@ class EditTravelOrderTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{'approve'|'cancel'}>
      */
-    public static function decidedStatuses(): iterable
+    public static function decisions(): iterable
     {
-        yield 'Aprovado' => ['approved'];
-        yield 'Cancelado' => ['cancelled'];
+        yield 'Aprovado' => ['approve'];
+        yield 'Cancelado' => ['cancel'];
     }
 
-    #[DataProvider('decidedStatuses')]
-    public function test_travel_order_with_decision_is_not_edited(string $status): void
+    /**
+     * @param  'approve'|'cancel'  $decision
+     */
+    #[DataProvider('decisions')]
+    public function test_travel_order_with_decision_is_not_edited(string $decision): void
     {
         Exceptions::fake();
         $created = $this->createTravelOrderAsRequester();
-        $this->decide($created['id'], $status);
+        $this->decide($created['id'], $decision);
 
         $response = $this->editAsRequester($created['id'], ['destination_id' => 3304557]);
 
@@ -235,7 +238,7 @@ class EditTravelOrderTest extends TestCase
     public function test_another_requester_gets_not_found_instead_of_conflict_for_travel_order_with_decision(): void
     {
         $created = $this->createTravelOrderAsRequester();
-        $this->decide($created['id'], 'approved');
+        $this->decide($created['id'], 'approve');
 
         $response = $this->withToken($this->keycloak->requesterToken(self::OTHER_REQUESTER))
             ->patchJson('/api/v1/travel-orders/'.$created['id'], ['destination_id' => 3304557]);
