@@ -1,12 +1,52 @@
+type: collection.insomnia.rest/5.0
 # Coleção do Insomnia da API de Pedidos de Viagem, com os ambientes Produção e Local.
 # Gerada de docs/openapi.yaml por scripts/insomnia-collection.py (make insomnia): não edite à mão.
-type: collection.insomnia.rest/5.0
 schema_version: '5.1'
 name: API de Pedidos de Viagem
 meta:
   id: wrk_travel_orders_api
   description: Coleção gerada de docs/openapi.yaml por scripts/insomnia-collection.py.
 collection:
+- name: Autenticação
+  meta:
+    id: fld_autenticacao
+    sortKey: 0
+    description: Como obter o token de acesso no Keycloak.
+  children:
+  - url: '{{ _.token_url }}'
+    name: Obter token (Keycloak)
+    meta:
+      id: req_get_token
+      sortKey: 1
+      description: |-
+        Pede o token de acesso ao Keycloak do ambiente escolhido, com o grant `password`. Esta rota é do Keycloak,
+        não da API de Pedidos de Viagem; está aqui só para documentar como o token é obtido.
+
+        As outras requisições da coleção não precisam dela: cada uma já pede o token sozinha, pelo OAuth2 da aba
+        Auth, com o usuário e a senha do Base Environment.
+
+        O `access_token` da resposta vai à API no cabeçalho `Authorization: Bearer <token>`. Ele vale 15 minutos em
+        produção e 1 hora no ambiente local. Usuários: `administrador`, `solicitante1` e `solicitante2`, com a
+        senha igual ao nome.
+    method: POST
+    body:
+      mimeType: application/x-www-form-urlencoded
+      params:
+      - name: grant_type
+        value: password
+      - name: client_id
+        value: '{{ _.client_id }}'
+      - name: username
+        value: '{{ _.username }}'
+      - name: password
+        value: '{{ _.password }}'
+    headers:
+    - name: Content-Type
+      value: application/x-www-form-urlencoded
+    - name: Accept
+      value: application/json
+    authentication:
+      type: none
 - name: Catálogo de Destinos
   meta:
     id: fld_catalogo_de_destinos

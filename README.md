@@ -348,6 +348,8 @@ O OpenAPI não deixa o endereço do token variar com o servidor, e o Insomnia, a
 
 O Insomnia guarda o token em cada requisição. Depois de trocar de ambiente ou de usuário, limpe o token antigo na aba **Auth** da requisição (**Clear**), senão ela pode continuar mandando o anterior, e a API responde 401 (token de outro Keycloak) ou age como a pessoa anterior. O token vale 15 minutos em produção e 1 hora no local; vencido, a API responde 401 e basta pedir outro na mesma aba.
 
+A pasta **Autenticação** tem a requisição **Obter token (Keycloak)**, que mostra a chamada por trás do token: um `POST` ao `token_url` do ambiente, com `grant_type=password`, `client_id`, `username` e `password` no corpo, em formulário. Ela é do Keycloak, não da API, e serve só de documentação: as outras requisições já pedem o token sozinhas. O `access_token` da resposta pode ir num cliente que não faça OAuth2, no cabeçalho `Authorization: Bearer <token>`.
+
 Importar o `docs/openapi.yaml` direto também funciona, mas aí as requisições ficam com o endereço do token de produção, e no ambiente local é preciso trocá-lo à mão na aba **Auth**.
 
 ### Manter a especificação e a coleção
