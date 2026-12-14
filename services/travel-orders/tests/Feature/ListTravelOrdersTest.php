@@ -7,24 +7,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\CreatesTravelOrders;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
 
 class ListTravelOrdersTest extends TestCase
 {
+    use CreatesTravelOrders;
     use RefreshDatabase;
-
-    private const OTHER_REQUESTER = [
-        'sub' => 'a1b2c3d4-0000-4000-8000-000000000002',
-        'name' => 'Carla Dias',
-        'email' => 'carla.dias@example.com',
-    ];
 
     private const SAO_PAULO = 3550308;
 
     private const RIO_DE_JANEIRO = 3304557;
-
-    private FakeKeycloak $keycloak;
 
     protected function setUp(): void
     {
@@ -38,8 +32,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_requester_lists_only_own_travel_orders_in_the_same_format_of_the_query(): void
     {
-        $own = $this->createTravelOrder();
-        $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $own = $this->createTravelOrderAsRequester();
+        $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
 
@@ -48,7 +42,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_requester_without_travel_orders_gets_an_empty_page(): void
     {
-        $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
 
@@ -59,7 +53,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_administrator_lists_own_travel_orders_alongside_those_of_requesters(): void
     {
-        $ofRequester = $this->createTravelOrder();
+        $ofRequester = $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-10 13:00:00');
         $own = $this->createTravelOrderAs($this->keycloak->administratorToken());
 
@@ -73,7 +67,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_edited_travel_order_is_listed_and_filtered_by_its_current_data(): void
     {
-        $created = $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-05T10:00:00Z']);
+        $created = $this->createTravelOrderAsRequester(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-05T10:00:00Z']);
         $this->travelTo('2027-03-11 08:00:00');
         $edited = $this->withToken($this->keycloak->requesterToken())
             ->patchJson('/api/v1/travel-orders/'.$created['id'], ['destination_id' => self::RIO_DE_JANEIRO, 'return_at' => null])
@@ -93,9 +87,9 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_administrator_lists_travel_orders_of_all_requesters(): void
     {
-        $first = $this->createTravelOrder();
+        $first = $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-10 13:00:00');
-        $second = $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $second = $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->administratorToken())->getJson('/api/v1/travel-orders');
 
@@ -104,11 +98,11 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_orders_are_listed_from_the_most_recently_created(): void
     {
-        $oldest = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => null]);
+        $oldest = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => null]);
         $this->travelTo('2027-03-11 12:00:00');
-        $newest = $this->createTravelOrder(['departure_at' => '2027-03-20T10:00:00Z', 'return_at' => null]);
+        $newest = $this->createTravelOrderAsRequester(['departure_at' => '2027-03-20T10:00:00Z', 'return_at' => null]);
         $this->travelTo('2027-03-10 18:00:00');
-        $middle = $this->createTravelOrder(['departure_at' => '2027-03-25T10:00:00Z', 'return_at' => null]);
+        $middle = $this->createTravelOrderAsRequester(['departure_at' => '2027-03-25T10:00:00Z', 'return_at' => null]);
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
 
@@ -117,11 +111,11 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_sort_by_departure_lists_the_next_trips_first(): void
     {
-        $later = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => null]);
+        $later = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => null]);
         $this->travelTo('2027-03-10 13:00:00');
-        $sooner = $this->createTravelOrder(['departure_at' => '2027-03-20T10:00:00Z', 'return_at' => null]);
+        $sooner = $this->createTravelOrderAsRequester(['departure_at' => '2027-03-20T10:00:00Z', 'return_at' => null]);
         $this->travelTo('2027-03-10 14:00:00');
-        $middle = $this->createTravelOrder(['departure_at' => '2027-03-25T10:00:00Z', 'return_at' => null]);
+        $middle = $this->createTravelOrderAsRequester(['departure_at' => '2027-03-25T10:00:00Z', 'return_at' => null]);
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?sort=departure_at');
 
@@ -192,10 +186,10 @@ class ListTravelOrdersTest extends TestCase
     #[DataProvider('statuses')]
     public function test_status_filter_lists_only_travel_orders_with_the_status(string $status): void
     {
-        $byStatus = ['requested' => $this->createTravelOrder()];
-        $byStatus['approved'] = $this->createTravelOrder();
+        $byStatus = ['requested' => $this->createTravelOrderAsRequester()];
+        $byStatus['approved'] = $this->createTravelOrderAsRequester();
         $this->decide($byStatus['approved']['id'], 'approved');
-        $byStatus['cancelled'] = $this->createTravelOrder();
+        $byStatus['cancelled'] = $this->createTravelOrderAsRequester();
         $this->decide($byStatus['cancelled']['id'], 'cancelled');
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?status='.$status);
@@ -217,7 +211,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_listed_travel_order_shows_its_decision(): void
     {
-        $approved = $this->createTravelOrder();
+        $approved = $this->createTravelOrderAsRequester();
         $this->decide($approved['id'], 'approved');
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders');
@@ -230,8 +224,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_destination_id_filter_lists_travel_orders_to_the_destination(): void
     {
-        $toSaoPaulo = $this->createTravelOrder(['destination_id' => self::SAO_PAULO]);
-        $this->createTravelOrder(['destination_id' => self::RIO_DE_JANEIRO]);
+        $toSaoPaulo = $this->createTravelOrderAsRequester(['destination_id' => self::SAO_PAULO]);
+        $this->createTravelOrderAsRequester(['destination_id' => self::RIO_DE_JANEIRO]);
 
         $response = $this->withToken($this->keycloak->requesterToken())
             ->getJson('/api/v1/travel-orders?destination_id='.self::SAO_PAULO);
@@ -241,8 +235,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_destination_filter_finds_part_of_the_name_ignoring_accents_and_case(): void
     {
-        $toSaoPaulo = $this->createTravelOrder(['destination_id' => self::SAO_PAULO]);
-        $this->createTravelOrder(['destination_id' => self::RIO_DE_JANEIRO]);
+        $toSaoPaulo = $this->createTravelOrderAsRequester(['destination_id' => self::SAO_PAULO]);
+        $this->createTravelOrderAsRequester(['destination_id' => self::RIO_DE_JANEIRO]);
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?destination=SAO%20PAU');
 
@@ -251,7 +245,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_destination_filter_treats_like_wildcards_as_plain_text(): void
     {
-        $this->createTravelOrder(['destination_id' => self::SAO_PAULO]);
+        $this->createTravelOrderAsRequester(['destination_id' => self::SAO_PAULO]);
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?destination=%25');
 
@@ -261,7 +255,7 @@ class ListTravelOrdersTest extends TestCase
     #[DataProvider('filtersWithZero')]
     public function test_filter_with_zero_still_filters(string $query): void
     {
-        $this->createTravelOrder();
+        $this->createTravelOrderAsRequester();
 
         $response = $this->withToken($this->keycloak->administratorToken())->getJson('/api/v1/travel-orders?'.$query);
 
@@ -280,8 +274,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_administrator_filters_travel_orders_by_requester(): void
     {
-        $this->createTravelOrder();
-        $ofOtherRequester = $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $this->createTravelOrderAsRequester();
+        $ofOtherRequester = $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->administratorToken())
             ->getJson('/api/v1/travel-orders?requester_id='.self::OTHER_REQUESTER['sub']);
@@ -291,7 +285,7 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_requester_filter_does_not_widen_what_a_requester_sees(): void
     {
-        $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->requesterToken())
             ->getJson('/api/v1/travel-orders?requester_id='.self::OTHER_REQUESTER['sub']);
@@ -303,8 +297,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_requester_filtering_by_own_id_sees_own_travel_orders(): void
     {
-        $own = $this->createTravelOrder();
-        $this->createTravelOrder(requester: self::OTHER_REQUESTER);
+        $own = $this->createTravelOrderAsRequester();
+        $this->createTravelOrderAsOtherRequester();
 
         $response = $this->withToken($this->keycloak->requesterToken())
             ->getJson('/api/v1/travel-orders?requester_id=a1b2c3d4-0000-4000-8000-000000000001');
@@ -315,13 +309,13 @@ class ListTravelOrdersTest extends TestCase
     public function test_creation_filter_lists_travel_orders_created_within_the_range_including_the_limits(): void
     {
         $this->travelTo('2027-03-10 11:59:59');
-        $this->createTravelOrder();
+        $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-10 12:00:00');
-        $atTheStart = $this->createTravelOrder();
+        $atTheStart = $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-11 02:59:59');
-        $atTheEnd = $this->createTravelOrder();
+        $atTheEnd = $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-11 03:00:00');
-        $this->createTravelOrder();
+        $this->createTravelOrderAsRequester();
 
         // O dia 10 de março inteiro no horário de Brasília (UTC-3), de 09:00 até 23:59:59 nesse fuso.
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?'.http_build_query([
@@ -335,9 +329,9 @@ class ListTravelOrdersTest extends TestCase
     public function test_creation_filter_accepts_only_one_of_the_limits(): void
     {
         $this->travelTo('2027-03-10 12:00:00');
-        $older = $this->createTravelOrder();
+        $older = $this->createTravelOrderAsRequester();
         $this->travelTo('2027-03-12 12:00:00');
-        $newer = $this->createTravelOrder();
+        $newer = $this->createTravelOrderAsRequester();
 
         $from = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?created_from=2027-03-11T00:00:00Z');
         $to = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?created_to=2027-03-11T00:00:00Z');
@@ -348,14 +342,14 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_period_filter_lists_round_trips_that_overlap_the_range(): void
     {
-        $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-09T23:59:59Z']);
-        $returnsOnTheStart = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-10T00:00:00Z']);
-        $overlapsTheStart = $this->createTravelOrder(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => '2027-04-12T10:00:00Z']);
-        $inside = $this->createTravelOrder(['departure_at' => '2027-04-12T10:00:00Z', 'return_at' => '2027-04-15T10:00:00Z']);
-        $overlapsTheEnd = $this->createTravelOrder(['departure_at' => '2027-04-18T10:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
-        $coversTheRange = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-30T10:00:00Z']);
-        $departsOnTheEnd = $this->createTravelOrder(['departure_at' => '2027-04-20T23:59:59Z', 'return_at' => '2027-04-25T10:00:00Z']);
-        $this->createTravelOrder(['departure_at' => '2027-04-21T00:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-09T23:59:59Z']);
+        $returnsOnTheStart = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-10T00:00:00Z']);
+        $overlapsTheStart = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => '2027-04-12T10:00:00Z']);
+        $inside = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-12T10:00:00Z', 'return_at' => '2027-04-15T10:00:00Z']);
+        $overlapsTheEnd = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-18T10:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
+        $coversTheRange = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-30T10:00:00Z']);
+        $departsOnTheEnd = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-20T23:59:59Z', 'return_at' => '2027-04-25T10:00:00Z']);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-21T00:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
 
         $response = $this->listTravelPeriod('2027-04-10T00:00:00Z', '2027-04-20T23:59:59Z');
 
@@ -367,11 +361,11 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_period_filter_lists_one_way_travel_orders_departing_within_the_range(): void
     {
-        $this->createTravelOrder(['departure_at' => '2027-04-09T23:59:59Z', 'return_at' => null]);
-        $departsOnTheStart = $this->createTravelOrder(['departure_at' => '2027-04-10T00:00:00Z', 'return_at' => null]);
-        $inside = $this->createTravelOrder(['departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
-        $departsOnTheEnd = $this->createTravelOrder(['departure_at' => '2027-04-20T23:59:59Z', 'return_at' => null]);
-        $this->createTravelOrder(['departure_at' => '2027-04-21T00:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-09T23:59:59Z', 'return_at' => null]);
+        $departsOnTheStart = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-10T00:00:00Z', 'return_at' => null]);
+        $inside = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
+        $departsOnTheEnd = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-20T23:59:59Z', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-21T00:00:00Z', 'return_at' => null]);
 
         $response = $this->listTravelPeriod('2027-04-10T00:00:00Z', '2027-04-20T23:59:59Z');
 
@@ -383,8 +377,8 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_period_filter_converts_the_range_to_utc(): void
     {
-        $departsLateOnTheFifteenthInBrasilia = $this->createTravelOrder(['departure_at' => '2027-04-15T22:00:00-03:00', 'return_at' => null]);
-        $this->createTravelOrder(['departure_at' => '2027-04-16T10:00:00-03:00', 'return_at' => null]);
+        $departsLateOnTheFifteenthInBrasilia = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-15T22:00:00-03:00', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-16T10:00:00-03:00', 'return_at' => null]);
 
         $response = $this->listTravelPeriod('2027-04-15T00:00:00-03:00', '2027-04-15T23:59:59-03:00');
 
@@ -399,9 +393,9 @@ class ListTravelOrdersTest extends TestCase
     public function test_range_start_with_fraction_of_second_does_not_include_the_whole_second_before_it(string $query, array $earlier, array $later): void
     {
         $this->travelTo('2027-03-10 12:00:00');
-        $this->createTravelOrder($earlier);
+        $this->createTravelOrderAsRequester($earlier);
         $this->travelTo('2027-03-10 12:00:01');
-        $expected = $this->createTravelOrder($later);
+        $expected = $this->createTravelOrderAsRequester($later);
 
         $response = $this->withToken($this->keycloak->requesterToken())->getJson('/api/v1/travel-orders?'.$query);
 
@@ -428,10 +422,10 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_period_filter_with_only_the_start_lists_trips_that_end_from_it_on(): void
     {
-        $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-05T10:00:00Z']);
-        $returnsAfterTheStart = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-12T10:00:00Z']);
-        $this->createTravelOrder(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => null]);
-        $departsAfterTheStart = $this->createTravelOrder(['departure_at' => '2027-05-20T10:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-05T10:00:00Z']);
+        $returnsAfterTheStart = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-04-12T10:00:00Z']);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => null]);
+        $departsAfterTheStart = $this->createTravelOrderAsRequester(['departure_at' => '2027-05-20T10:00:00Z', 'return_at' => null]);
 
         $response = $this->listTravelPeriod(from: '2027-04-10T00:00:00Z');
 
@@ -440,10 +434,10 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_travel_period_filter_with_only_the_end_lists_trips_that_depart_until_it(): void
     {
-        $roundTrip = $this->createTravelOrder(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-05-05T10:00:00Z']);
-        $oneWay = $this->createTravelOrder(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => null]);
-        $this->createTravelOrder(['departure_at' => '2027-04-21T10:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
-        $this->createTravelOrder(['departure_at' => '2027-04-21T10:00:00Z', 'return_at' => null]);
+        $roundTrip = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-01T10:00:00Z', 'return_at' => '2027-05-05T10:00:00Z']);
+        $oneWay = $this->createTravelOrderAsRequester(['departure_at' => '2027-04-05T10:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-21T10:00:00Z', 'return_at' => '2027-04-25T10:00:00Z']);
+        $this->createTravelOrderAsRequester(['departure_at' => '2027-04-21T10:00:00Z', 'return_at' => null]);
 
         $response = $this->listTravelPeriod(to: '2027-04-20T23:59:59Z');
 
@@ -452,12 +446,12 @@ class ListTravelOrdersTest extends TestCase
 
     public function test_filters_are_combined(): void
     {
-        $match = $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null], self::OTHER_REQUESTER);
-        $this->createTravelOrder(['destination_id' => self::RIO_DE_JANEIRO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null], self::OTHER_REQUESTER);
-        $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-05-15T10:00:00Z', 'return_at' => null], self::OTHER_REQUESTER);
-        $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
+        $match = $this->createTravelOrderAsOtherRequester(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsOtherRequester(['destination_id' => self::RIO_DE_JANEIRO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsOtherRequester(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-05-15T10:00:00Z', 'return_at' => null]);
+        $this->createTravelOrderAsRequester(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
         $this->travelTo('2027-03-12 12:00:00');
-        $this->createTravelOrder(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null], self::OTHER_REQUESTER);
+        $this->createTravelOrderAsOtherRequester(['destination_id' => self::SAO_PAULO, 'departure_at' => '2027-04-15T10:00:00Z', 'return_at' => null]);
 
         $response = $this->withToken($this->keycloak->administratorToken())->getJson('/api/v1/travel-orders?'.http_build_query([
             'status' => 'requested',
@@ -550,20 +544,6 @@ class ListTravelOrdersTest extends TestCase
     }
 
     /**
-     * O Administrador toma a Decisão pela API: aprova (`approved`) ou cancela (`cancelled`) o pedido.
-     */
-    private function decide(string $id, string $status): void
-    {
-        $action = ['approved' => 'approve', 'cancelled' => 'cancel'][$status];
-
-        $this->withToken($this->keycloak->administratorToken())
-            ->postJson("/api/v1/travel-orders/{$id}/{$action}")
-            ->assertOk();
-
-        $this->withoutToken();
-    }
-
-    /**
      * Lista, como o Solicitante padrão, os pedidos cuja viagem acontece na faixa informada.
      *
      * @return TestResponse<Response>
@@ -586,45 +566,9 @@ class ListTravelOrdersTest extends TestCase
 
         for ($i = 0; $i < $count; $i++) {
             $this->travelTo(now()->addMinute());
-            $created[] = $this->createTravelOrder();
+            $created[] = $this->createTravelOrderAsRequester();
         }
 
         return $created;
-    }
-
-    /**
-     * Cria um Pedido de Viagem pela API e devolve o pedido da resposta.
-     *
-     * @param  array<string, mixed>  $data  campos que substituem os padrão
-     * @param  array<string, mixed>|null  $requester  claims do Solicitante; nulo para o Solicitante padrão
-     * @return array<string, mixed>
-     */
-    private function createTravelOrder(array $data = [], ?array $requester = null): array
-    {
-        return $this->createTravelOrderAs($this->keycloak->requesterToken($requester ?? []), $data);
-    }
-
-    /**
-     * Cria um Pedido de Viagem com o token informado, cuja Pessoa passa a ser o Solicitante.
-     *
-     * @param  array<string, mixed>  $data  campos que substituem os padrão
-     * @return array<string, mixed>
-     */
-    private function createTravelOrderAs(string $token, array $data = []): array
-    {
-        /** @var array<string, mixed> $travelOrder */
-        $travelOrder = $this->withToken($token)
-            ->postJson('/api/v1/travel-orders', [
-                'destination_id' => self::SAO_PAULO,
-                'departure_at' => '2027-03-15T09:30:00-03:00',
-                'return_at' => '2027-03-20T18:00:00-03:00',
-                ...$data,
-            ])
-            ->assertCreated()
-            ->json('data');
-
-        $this->withoutToken();
-
-        return $travelOrder;
     }
 }

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\CreatesTravelOrders;
 use Tests\Support\FakeKeycloak;
 use Tests\TestCase;
 use TravelOrders\Domain\TravelOrder\TravelOrder;
@@ -17,15 +18,8 @@ use TravelOrders\Domain\TravelOrder\TravelOrderRepository;
 
 class EditTravelOrderTest extends TestCase
 {
+    use CreatesTravelOrders;
     use RefreshDatabase;
-
-    private const OTHER_REQUESTER = [
-        'sub' => 'a1b2c3d4-0000-4000-8000-000000000002',
-        'name' => 'Carla Dias',
-        'email' => 'carla.dias@example.com',
-    ];
-
-    private FakeKeycloak $keycloak;
 
     protected function setUp(): void
     {
@@ -338,49 +332,12 @@ class EditTravelOrderTest extends TestCase
     }
 
     /**
-     * Cria um Pedido de Viagem como o Solicitante padrão e devolve o pedido da resposta.
-     *
-     * @param  array<string, mixed>  $overrides
-     * @return array<string, mixed>
-     */
-    private function createTravelOrderAsRequester(array $overrides = []): array
-    {
-        /** @var array<string, mixed> $travelOrder */
-        $travelOrder = $this->withToken($this->keycloak->requesterToken())
-            ->postJson('/api/v1/travel-orders', [
-                'destination_id' => 3550308,
-                'departure_at' => '2027-03-15T09:30:00-03:00',
-                'return_at' => '2027-03-20T18:00:00-03:00',
-                ...$overrides,
-            ])
-            ->assertCreated()
-            ->json('data');
-
-        $this->withoutToken();
-
-        return $travelOrder;
-    }
-
-    /**
      * @param  array<string, mixed>  $changes
      * @return TestResponse<Response>
      */
     private function editAsRequester(string $id, array $changes): TestResponse
     {
         return $this->withToken($this->keycloak->requesterToken())->patchJson('/api/v1/travel-orders/'.$id, $changes);
-    }
-
-    /**
-     * Registra uma Decisão direto no banco, enquanto a API ainda não tem as rotas de Decisão.
-     */
-    private function decide(string $id, string $status): void
-    {
-        DB::table('travel_orders')->where('uuid', $id)->update([
-            'status' => $status,
-            'decided_by_id' => 'a1b2c3d4-0000-4000-8000-0000000000ad',
-            'decided_by_name' => 'Ana Lima',
-            'decided_at' => '2027-03-10 12:00:00',
-        ]);
     }
 
     /**
