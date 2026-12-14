@@ -1,0 +1,57 @@
+{
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "exchanges": [
+    {
+      "name": "travel-orders",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "notifications.travel-order-decisions",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "classic",
+        "x-message-deduplication": true,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "notifications.dlq"
+      }
+    },
+    {
+      "name": "notifications.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "classic"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "travel-orders",
+      "vhost": "/",
+      "destination": "notifications.travel-order-decisions",
+      "destination_type": "queue",
+      "routing_key": "travel_order.approved",
+      "arguments": {}
+    },
+    {
+      "source": "travel-orders",
+      "vhost": "/",
+      "destination": "notifications.travel-order-decisions",
+      "destination_type": "queue",
+      "routing_key": "travel_order.cancelled",
+      "arguments": {}
+    }
+  ]
+}

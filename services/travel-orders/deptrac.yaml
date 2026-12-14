@@ -20,10 +20,11 @@ deptrac:
       collectors:
         - type: directory
           value: app/.*
+    # Laravel e bibliotecas de infraestrutura (como o cliente AMQP), proibidos no domínio e na aplicação.
     - name: Framework
       collectors:
         - type: classNameRegex
-          value: '#^(Illuminate|Laravel|Symfony|Carbon)\\#'
+          value: '#^(Illuminate|Laravel|Symfony|Carbon|PhpAmqpLib)\\#'
   ruleset:
     Domain: ~
     Application:

@@ -4,7 +4,7 @@ FROM php:8.4-fpm-alpine AS base
 
 RUN apk add --no-cache icu-libs libzip \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev libzip-dev linux-headers \
-    && docker-php-ext-install -j"$(nproc)" pdo_mysql intl zip opcache pcntl bcmath \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql intl zip opcache pcntl bcmath sockets \
     && apk del .build-deps
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
