@@ -4,9 +4,11 @@
 #   arquivos do repositório no servidor depois do build.
 # - Nenhuma porta publicada no host: o Traefik do Coolify roteia os domínios cadastrados por
 #   serviço, em HTTP (ADR 0005), para a porta interna de cada container.
-# - Nenhum segredo no repositório: cada ${SERVICE_PASSWORD_<NOME>} é gerado pelo Coolify no primeiro
-#   deploy (32 letras e números), guardado nas variáveis de ambiente do recurso e reaproveitado
-#   em todo serviço que o cita. ${VAR:-padrão} é configuração com um padrão que não é segredo.
+# - Demonstração pública: as senhas que as pessoas digitam (usuários do realm, console do Keycloak,
+#   painel do RabbitMQ e Dozzle) têm padrão fixo, publicado no README. As que ninguém digita
+#   (APP_KEY, bancos, usuários do relay e das Notificações no RabbitMQ) são segredo: cada
+#   ${SERVICE_PASSWORD_<NOME>} é gerado pelo Coolify no primeiro deploy (32 letras e números),
+#   guardado nas variáveis de ambiente do recurso e reaproveitado em todo serviço que o cita.
 # - O rótulo travel-orders.logs marca os containers que o Dozzle mostra (todos, menos ele mesmo).
 
 services:
@@ -155,13 +157,15 @@ services:
       # os cabeçalhos X-Forwarded-*.
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      # Administrador do console, criado só na primeira subida (enquanto não há nenhum).
+      # Administrador do console, criado só na primeira subida (enquanto não há nenhum). Senha
+      # pública da demonstração (README).
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SERVICE_PASSWORD_KEYCLOAKADMIN}
-      # Placeholders do realm (docker/keycloak/travel-orders-realm.json), lidos só na primeira importação.
-      TRAVEL_ADMIN_PASSWORD: ${SERVICE_PASSWORD_TRAVELADMIN}
-      TRAVEL_REQUESTER1_PASSWORD: ${SERVICE_PASSWORD_TRAVELREQUESTER1}
-      TRAVEL_REQUESTER2_PASSWORD: ${SERVICE_PASSWORD_TRAVELREQUESTER2}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Placeholders do realm (docker/keycloak/travel-orders-realm.json), lidos só na primeira
+      # importação. Senhas públicas da demonstração (README): a mesma do nome de usuário.
+      TRAVEL_ADMIN_PASSWORD: ${TRAVEL_ADMIN_PASSWORD:-administrador}
+      TRAVEL_REQUESTER1_PASSWORD: ${TRAVEL_REQUESTER1_PASSWORD:-solicitante1}
+      TRAVEL_REQUESTER2_PASSWORD: ${TRAVEL_REQUESTER2_PASSWORD:-solicitante2}
       TRAVEL_ACCESS_TOKEN_LIFESPAN: ${TRAVEL_ACCESS_TOKEN_LIFESPAN:-900}
     depends_on:
       keycloak-db:
@@ -209,9 +213,10 @@ services:
     # Nome de nó fixo: o RabbitMQ guarda os dados no volume pelo nome do nó, que vem do hostname.
     hostname: rabbitmq
     environment:
-      # Administrador (painel). Os serviços usam os usuários abaixo, cada um com o mínimo de permissão.
+      # Administrador (painel), com senha pública da demonstração (README). Os serviços usam os
+      # usuários abaixo, cada um com o mínimo de permissão e senha secreta.
       RABBITMQ_USER: ${RABBITMQ_USER:-admin}
-      RABBITMQ_PASSWORD: ${SERVICE_PASSWORD_RABBITMQADMIN}
+      RABBITMQ_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:-admin}
       RABBITMQ_PUBLISHER_USER: ${RABBITMQ_PUBLISHER_USER:-travel-orders-relay}
       RABBITMQ_PUBLISHER_PASSWORD: ${SERVICE_PASSWORD_RABBITMQRELAY}
       RABBITMQ_CONSUMER_USER: ${RABBITMQ_CONSUMER_USER:-notifications}
@@ -258,8 +263,10 @@ services:
       context: ./docker/dozzle
     restart: unless-stopped
     environment:
+      # Senha pública da demonstração (README). Sem DOZZLE_ENABLE_ACTIONS nem DOZZLE_ENABLE_SHELL,
+      # quem entra só lê os logs: não para, reinicia nem abre terminal nos containers.
       DOZZLE_USERNAME: ${DOZZLE_USERNAME:-admin}
-      DOZZLE_PASSWORD: ${SERVICE_PASSWORD_DOZZLE}
+      DOZZLE_PASSWORD: ${DOZZLE_PASSWORD:-admin}
       DOZZLE_HOSTNAME: Pedidos de Viagem
       # Só os containers deste compose, não os demais do servidor.
       DOZZLE_FILTER: label=travel-orders.logs=true
