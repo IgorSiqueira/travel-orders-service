@@ -1,0 +1,281 @@
+# Produção no Coolify (recurso Docker Compose ligado ao repositório). Roteiro em docs/deploy.md.
+#
+# - Imagens construídas a partir do repositório, sem nada montado do host: o Coolify não tem os
+#   arquivos do repositório no servidor depois do build.
+# - Nenhuma porta publicada no host: o Traefik do Coolify roteia os domínios cadastrados por
+#   serviço, em HTTP (ADR 0005), para a porta interna de cada container.
+# - Nenhum segredo no repositório: cada ${SERVICE_PASSWORD_<NOME>} é gerado pelo Coolify no primeiro
+#   deploy (32 letras e números), guardado nas variáveis de ambiente do recurso e reaproveitado
+#   em todo serviço que o cita. ${VAR:-padrão} é configuração com um padrão que não é segredo.
+# - O rótulo travel-orders.logs marca os containers que o Dozzle mostra (todos, menos ele mesmo).
+
+services:
+  # API de Pedidos de Viagem (php-fpm). Na subida roda as migrations e o seed do Catálogo de Destinos.
+  travel-orders-app:
+    build:
+      context: ./services/travel-orders
+      target: prod
+    restart: unless-stopped
+    environment:
+      APP_NAME: Pedidos de Viagem
+      APP_ENV: production
+      APP_DEBUG: "false"
+      # Chave de 32 caracteres, usada como está (sem o prefixo base64:) pela cifra AES-256-CBC.
+      APP_KEY: ${SERVICE_PASSWORD_APPKEY}
+      # Base dos links que a API devolve (Location e paginação), já que o HTTPS termina antes dela.
+      APP_URL: ${API_PUBLIC_URL:-https://travel-api.wizardtech.com.br}
+      APP_LOCALE: pt_BR
+      APP_FALLBACK_LOCALE: pt_BR
+      LOG_CHANNEL: stderr
+      LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: travel_orders
+      DB_USERNAME: travel_orders
+      DB_PASSWORD: ${SERVICE_PASSWORD_MYSQL}
+      # O `iss` dos tokens é a URL pública; as chaves públicas (JWKS) vêm pela rede interna (ADR 0001).
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-https://travel-auth.wizardtech.com.br}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      CACHE_STORE: file
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    depends_on:
+      mysql:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      # Pronto quando o entrypoint terminou (caches, migrations e seed) e o php-fpm subiu.
+      # O [p] impede o pgrep de achar o próprio shell do healthcheck.
+      test: ["CMD-SHELL", "pgrep -f '[p]hp-fpm: master' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    labels:
+      - travel-orders.logs=true
+
+  # Relay do outbox (ADR 0002): mesma imagem da API, publicando com um usuário do RabbitMQ que só
+  # escreve na exchange travel-orders.
+  travel-orders-relay:
+    build:
+      context: ./services/travel-orders
+      target: prod
+    # Sem o entrypoint da API: migrations e seed ficam a cargo do travel-orders-app.
+    entrypoint: ["php", "artisan"]
+    command: ["outbox:relay"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr
+      LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: travel_orders
+      DB_USERNAME: travel_orders
+      DB_PASSWORD: ${SERVICE_PASSWORD_MYSQL}
+      CACHE_STORE: file
+      RABBITMQ_URL: amqp://rabbitmq:5672/
+      RABBITMQ_USER: ${RABBITMQ_PUBLISHER_USER:-travel-orders-relay}
+      RABBITMQ_PASSWORD: ${SERVICE_PASSWORD_RABBITMQRELAY}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      # A API roda as migrations na subida: o relay só começa depois que a tabela do outbox existe.
+      travel-orders-app:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # O relay não tem porta: saudável enquanto o processo dele está de pé. Falhas de publicação
+      # aparecem no log, e o relay tenta de novo sozinho.
+      test: ["CMD-SHELL", "pgrep -f '[o]utbox:relay' >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels:
+      - travel-orders.logs=true
+
+  # nginx da API. Domínio no Coolify: http://travel-api.wizardtech.com.br (porta 80).
+  travel-orders-web:
+    build:
+      context: ./services/travel-orders
+      target: web
+    restart: unless-stopped
+    depends_on:
+      travel-orders-app:
+        condition: service_healthy
+    healthcheck:
+      # Passa pelo php-fpm e pelo banco (GET /health).
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    labels:
+      - travel-orders.logs=true
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SERVICE_PASSWORD_MYSQLROOT}
+      MYSQL_DATABASE: travel_orders
+      MYSQL_USER: travel_orders
+      MYSQL_PASSWORD: ${SERVICE_PASSWORD_MYSQL}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Sem senha na linha de comando: o ping dá certo sempre que o servidor responde, mesmo com
+      # o acesso negado. Enquanto o MySQL se inicializa, ele não aceita conexões por TCP.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    labels:
+      - travel-orders.logs=true
+
+  # Keycloak em modo de produção. Domínio no Coolify: http://travel-auth.wizardtech.com.br:8080.
+  keycloak:
+    build:
+      context: ./docker/keycloak
+    restart: unless-stopped
+    environment:
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${SERVICE_PASSWORD_KEYCLOAKDB}
+      # URL pública fixa: todo token sai com este `iss`, venha o pedido do túnel ou da rede interna.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-https://travel-auth.wizardtech.com.br}
+      # O HTTPS termina no túnel da Cloudflare (ADR 0005): o Keycloak recebe HTTP do Traefik e lê
+      # os cabeçalhos X-Forwarded-*.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      # Administrador do console, criado só na primeira subida (enquanto não há nenhum).
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SERVICE_PASSWORD_KEYCLOAKADMIN}
+      # Placeholders do realm (docker/keycloak/travel-orders-realm.json), lidos só na primeira importação.
+      TRAVEL_ADMIN_PASSWORD: ${SERVICE_PASSWORD_TRAVELADMIN}
+      TRAVEL_REQUESTER1_PASSWORD: ${SERVICE_PASSWORD_TRAVELREQUESTER1}
+      TRAVEL_REQUESTER2_PASSWORD: ${SERVICE_PASSWORD_TRAVELREQUESTER2}
+      TRAVEL_ACCESS_TOKEN_LIFESPAN: ${TRAVEL_ACCESS_TOKEN_LIFESPAN:-900}
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      # A imagem não tem curl: consulta a porta de gerenciamento (9000) com o /dev/tcp do bash.
+      # Vale o primeiro "status" do corpo, o geral; os de cada check vêm depois (um deles fica UP
+      # enquanto o Keycloak ainda está subindo).
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          sed -n '/^{/,$$p' <&3 | grep -m 1 '"status"' | grep -q '"UP"'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    labels:
+      - travel-orders.logs=true
+
+  keycloak-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_KEYCLOAKDB}
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    labels:
+      - travel-orders.logs=true
+
+  # RabbitMQ com o plugin de deduplicação e a topologia (ADR 0002). Domínio do painel no Coolify:
+  # http://travel-rabbitmq.wizardtech.com.br:15672. A porta AMQP (5672) fica só na rede interna.
+  rabbitmq:
+    build:
+      context: ./docker/rabbitmq
+    restart: unless-stopped
+    # Nome de nó fixo: o RabbitMQ guarda os dados no volume pelo nome do nó, que vem do hostname.
+    hostname: rabbitmq
+    environment:
+      # Administrador (painel). Os serviços usam os usuários abaixo, cada um com o mínimo de permissão.
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${SERVICE_PASSWORD_RABBITMQADMIN}
+      RABBITMQ_PUBLISHER_USER: ${RABBITMQ_PUBLISHER_USER:-travel-orders-relay}
+      RABBITMQ_PUBLISHER_PASSWORD: ${SERVICE_PASSWORD_RABBITMQRELAY}
+      RABBITMQ_CONSUMER_USER: ${RABBITMQ_CONSUMER_USER:-notifications}
+      RABBITMQ_CONSUMER_PASSWORD: ${SERVICE_PASSWORD_RABBITMQNOTIFICATIONS}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+    labels:
+      - travel-orders.logs=true
+
+  # Notificações (Go). Domínio no Coolify: http://travel-notifications.wizardtech.com.br:8080 (GET /health).
+  notifications:
+    build:
+      context: ./services/notifications
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672/
+      RABBITMQ_USER: ${RABBITMQ_CONSUMER_USER:-notifications}
+      RABBITMQ_PASSWORD: ${SERVICE_PASSWORD_RABBITMQNOTIFICATIONS}
+      NOTIFICATIONS_QUEUE: notifications.travel-order-decisions
+      NOTIFICATIONS_PREFETCH: "10"
+      LOG_LEVEL: ${NOTIFICATIONS_LOG_LEVEL:-info}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # A imagem é distroless, sem curl: o próprio binário consulta o GET /health.
+      test: ["CMD", "/notifications", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - travel-orders.logs=true
+
+  # Visor de logs, com login. Domínio no Coolify: http://travel-logs.wizardtech.com.br:8080.
+  dozzle:
+    build:
+      context: ./docker/dozzle
+    restart: unless-stopped
+    environment:
+      DOZZLE_USERNAME: ${DOZZLE_USERNAME:-admin}
+      DOZZLE_PASSWORD: ${SERVICE_PASSWORD_DOZZLE}
+      DOZZLE_HOSTNAME: Pedidos de Viagem
+      # Só os containers deste compose, não os demais do servidor.
+      DOZZLE_FILTER: label=travel-orders.logs=true
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      # O :ro não limita a API do Docker: quem impede o Dozzle de mexer nos containers é ele mesmo,
+      # com as ações e o shell desligados (o padrão), atrás do login.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  mysql-data:
+  keycloak-db-data:
+  rabbitmq-data:

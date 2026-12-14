@@ -91,3 +91,31 @@ jobs:
 
       - name: go test
         run: go test -race ./...
+
+  production-images:
+    name: Imagens de produção
+    runs-on: ubuntu-latest
+
+    # Valores falsos só para o compose resolver as variáveis; no Coolify elas são geradas no deploy.
+    env:
+      SERVICE_PASSWORD_APPKEY: ci-fake-app-key-0123456789abcdef
+      SERVICE_PASSWORD_MYSQL: ci-fake
+      SERVICE_PASSWORD_MYSQLROOT: ci-fake
+      SERVICE_PASSWORD_KEYCLOAKDB: ci-fake
+      SERVICE_PASSWORD_KEYCLOAKADMIN: ci-fake
+      SERVICE_PASSWORD_TRAVELADMIN: ci-fake
+      SERVICE_PASSWORD_TRAVELREQUESTER1: ci-fake
+      SERVICE_PASSWORD_TRAVELREQUESTER2: ci-fake
+      SERVICE_PASSWORD_RABBITMQADMIN: ci-fake
+      SERVICE_PASSWORD_RABBITMQRELAY: ci-fake
+      SERVICE_PASSWORD_RABBITMQNOTIFICATIONS: ci-fake
+      SERVICE_PASSWORD_DOZZLE: ci-fake
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validar o docker-compose.prod.yml
+        run: docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Construir as imagens de produção
+        run: docker compose -f docker-compose.prod.yml build

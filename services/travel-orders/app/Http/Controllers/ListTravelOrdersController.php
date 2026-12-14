@@ -25,7 +25,8 @@ class ListTravelOrdersController
         );
 
         $paginator = new LengthAwarePaginator($page->travelOrders, $page->total, $page->perPage, $page->page, [
-            'path' => $request->url(),
+            // Pelo gerador de URLs, e não pela requisição, para valer a URL pública em produção.
+            'path' => url()->current(),
         ]);
 
         return new TravelOrderCollection($paginator->withQueryString());
