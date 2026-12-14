@@ -131,6 +131,18 @@ A resposta é 201, com o cabeçalho `Location` apontando para o pedido:
 
 `GET /api/v1/travel-orders/{id}` devolve o pedido no mesmo formato. Um Solicitante que consulta o pedido de outra pessoa recebe 404, como se ele não existisse; o Administrador consulta qualquer pedido. Destino fora do Catálogo, Ida ausente ou que não está no futuro, Volta igual ou anterior à Ida e datas sem fuso respondem 422, com o erro em cada campo.
 
+### Editar
+
+Enquanto o pedido está Solicitado, o próprio Solicitante altera Destino, Ida e Volta com `PATCH /api/v1/travel-orders/{id}`, enviando só o que muda. Campo ausente fica como está; `"return_at": null` remove a Volta e um `return_at` num pedido só de ida inclui a Volta:
+
+```bash
+curl -s -X PATCH http://localhost:8088/api/v1/travel-orders/$ID \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"destination_id":3304557,"return_at":null}'
+```
+
+A resposta é 200, com o pedido atualizado no mesmo formato. Valem as validações da criação, conferidas no pedido resultante: uma Ida que já passou precisa ser trocada por uma no futuro, e uma Ida nova precisa continuar antes da Volta atual. Pedido Aprovado ou Cancelado responde 409. Pedido de outra pessoa responde 404, também para o Administrador, que vê os pedidos alheios mas não os edita.
+
 ### Decisão
 
 O Administrador aprova ou cancela um pedido Solicitado com `POST /api/v1/travel-orders/{id}/approve` ou `POST /api/v1/travel-orders/{id}/cancel`, sem corpo. A resposta é 200 com o pedido no mesmo formato, já com o novo `status` (`approved` ou `cancelled`) e a `decision` preenchida (`decided_by` com `id` e `name`, e `decided_at`):

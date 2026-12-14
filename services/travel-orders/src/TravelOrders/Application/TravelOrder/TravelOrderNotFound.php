@@ -3,15 +3,16 @@
 namespace TravelOrders\Application\TravelOrder;
 
 use RuntimeException;
-use TravelOrders\Domain\TravelOrder\TravelOrderId;
+use Throwable;
 
 /**
- * Um comando foi pedido sobre um Pedido de Viagem que não existe.
+ * O Pedido de Viagem do comando não existe ou não está ao alcance da Pessoa que o executou: as
+ * duas situações respondem igual, para não revelar que o pedido de outro Solicitante existe.
  */
 final class TravelOrderNotFound extends RuntimeException
 {
-    public function __construct(TravelOrderId $id)
+    public function __construct(?Throwable $previous = null)
     {
-        parent::__construct(sprintf('O Pedido de Viagem %s não existe.', $id->value));
+        parent::__construct('Pedido de Viagem não encontrado.', previous: $previous);
     }
 }

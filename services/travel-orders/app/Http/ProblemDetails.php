@@ -43,9 +43,9 @@ final class ProblemDetails
             $exception instanceof ValidationException => self::response(422, extensions: ['errors' => $exception->errors()]),
             $exception instanceof AuthenticationException => self::response(401, headers: ['WWW-Authenticate' => 'Bearer']),
             $exception instanceof DecisionNotAllowed => self::response(403, self::decisionNotAllowedDetail($exception)),
-            $exception instanceof TravelOrderNotFound => self::response(404),
-            $exception instanceof TravelOrderIsNoLongerRequested => self::response(409, 'O Pedido de Viagem já recebeu uma Decisão e não está mais Solicitado.'),
             $exception instanceof IdentityProviderUnavailable => self::response(503, 'O serviço de autenticação está temporariamente indisponível.'),
+            $exception instanceof TravelOrderIsNoLongerRequested => self::response(409, 'O Pedido de Viagem já recebeu uma Decisão e não está mais Solicitado.'),
+            $exception instanceof TravelOrderNotFound => self::response(404),
             $exception instanceof HttpExceptionInterface => self::response($exception->getStatusCode(), headers: $exception->getHeaders()),
             default => self::response(500),
         };

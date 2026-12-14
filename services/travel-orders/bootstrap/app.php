@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Regra do agregado violada pelos dados enviados: vira 422 no campo correspondente.
         $exceptions->map(fn (TravelOrderRuleViolation $violation) => TravelOrderRuleViolationMapper::toValidationException($violation));
-        // Recusas esperadas (403, 404 e 409 de comandos) viram resposta, não erro no log.
+        // Respostas esperadas, traduzidas em ProblemDetails (403, 404 e 409), e não erros do serviço: nada a registrar no log.
         $exceptions->dontReport([TravelOrderIsNoLongerRequested::class, TravelOrderNotFound::class]);
         $exceptions->dontReport([DecisionNotAllowed::class]);
         $exceptions->render(fn (Throwable $exception) => ProblemDetails::fromThrowable($exception));

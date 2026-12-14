@@ -37,7 +37,7 @@ final readonly class CancelTravelOrder
 
         // A Decisão e o evento dela ficam gravados juntos ou não ficam (transactional outbox, ADR 0002).
         $this->transaction->run(function () use ($id, $administrator): void {
-            $travelOrder = $this->travelOrders->find($id) ?? throw new TravelOrderNotFound($id);
+            $travelOrder = $this->travelOrders->find($id) ?? throw new TravelOrderNotFound;
             $travelOrder->cancel($administrator, $this->clock->now());
             $this->travelOrders->save($travelOrder);
 

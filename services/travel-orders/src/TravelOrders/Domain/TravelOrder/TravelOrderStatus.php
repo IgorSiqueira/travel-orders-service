@@ -10,9 +10,9 @@ enum TravelOrderStatus: string
     /** Recém-criado, ainda sem Decisão. */
     case Requested = 'requested';
 
-    /** Final: um Administrador autorizou a viagem. */
+    /** Aprovado por um Administrador; status final. */
     case Approved = 'approved';
 
-    /** Final: um Administrador encerrou o pedido antes de aprová-lo. */
+    /** Encerrado por um Administrador antes de ser aprovado; status final. */
     case Cancelled = 'cancelled';
 }
