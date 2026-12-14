@@ -104,12 +104,17 @@ Em produção o token de acesso vale **15 minutos**; no desenvolvimento continua
    | `notifications` | `http://travel-notifications.wizardtech.com.br:8080` |
    | `dozzle` | `http://travel-logs.wizardtech.com.br:8080` |
 
+   Na versão 4.7 do Coolify isso fica em **Domains > Add Domain**, com campos separados: **Service**, **Protocol** = `http`, **Domain** sem protocolo e **Port** com a porta do container. Dois detalhes dessa tela:
+   - o aviso **Unrecognized internal port** aparece porque o compose não declara `expose`; as portas da tabela são as que cada container escuta, então confirme com **Use This Port Anyway**;
+   - o Coolify cria sozinho uma cópia `www.` de cada domínio (por exemplo `www.travel-api.wizardtech.com.br`). Remova cada uma em **Domain actions > Delete**, desmarcando **Also delete the DNS record**: o certificado da Cloudflare cobre só um nível de subdomínio, e a rota curinga do túnel não precisa de registro novo.
+
    Os demais serviços ficam sem domínio. A porta depois do domínio é a do container, não a pública: quem acessa usa `https://` e a porta padrão. Não troque para `https://`: o Traefik tentaria emitir certificado pelo Let's Encrypt, e o desafio não passa pelo túnel. (A documentação do Coolify sobre túneis sugere `https://` com o redirecionamento para HTTPS desligado; com `http://` o efeito é o mesmo, sem a tentativa de certificado.)
-4. **Deploy a cada push na `main`:** em **Advanced > Deployment**, **Auto deploy** = **Deploy on push (webhooks)**.
+4. **Deploy a cada push na `main`:** em **Advanced > Deployment**, **Auto deploy** = **Deploy on push (webhooks)** (já vem assim).
    - Com o GitHub App, não há mais nada a fazer: o app recebe os eventos do GitHub.
    - Sem o app: em **Webhooks**, preencha um **Webhook secret** longo e salve; copie a URL **GitHub** em **Manual Git webhooks**. No GitHub, **Settings > Webhooks > Add webhook**: **Payload URL** = a URL copiada, **Content type** = `application/json`, **Secret** = o mesmo valor, evento **Just the push event**.
-5. **Deploy.** O primeiro leva alguns minutos (build das imagens; o Keycloak sozinho leva perto de um minuto para ficar saudável). Acompanhe em **Deployment Logs** e confira que todos os serviços ficam `healthy`.
-6. **Senhas:** em **Environment Variables**, anote as geradas que as pessoas usam: `SERVICE_PASSWORD_TRAVELADMIN`, `SERVICE_PASSWORD_TRAVELREQUESTER1`, `SERVICE_PASSWORD_TRAVELREQUESTER2` (usuários de teste do realm), `SERVICE_PASSWORD_KEYCLOAKADMIN` (console do Keycloak), `SERVICE_PASSWORD_RABBITMQADMIN` (painel do RabbitMQ) e `SERVICE_PASSWORD_DOZZLE` (Dozzle).
+5. **Build arguments:** em **Advanced > Build & deploy**, **Build arguments** = **Managed manually in Dockerfile**. No padrão (**Inject build args automatically**) o Coolify acrescenta aos Dockerfiles um `ARG` para cada variável de ambiente, senhas incluídas, e elas podem ficar no histórico das imagens (`docker history`). Nenhuma imagem deste repositório precisa de build arg.
+6. **Deploy.** O primeiro leva alguns minutos (build das imagens; o Keycloak sozinho leva perto de um minuto para ficar saudável). Acompanhe em **Deployment Logs** e confira que todos os serviços ficam `healthy`.
+7. **Senhas:** em **Environment Variables**, anote as geradas que as pessoas usam: `SERVICE_PASSWORD_TRAVELADMIN`, `SERVICE_PASSWORD_TRAVELREQUESTER1`, `SERVICE_PASSWORD_TRAVELREQUESTER2` (usuários de teste do realm), `SERVICE_PASSWORD_KEYCLOAKADMIN` (console do Keycloak), `SERVICE_PASSWORD_RABBITMQADMIN` (painel do RabbitMQ) e `SERVICE_PASSWORD_DOZZLE` (Dozzle).
 
 ## Passos no túnel da Cloudflare
 
